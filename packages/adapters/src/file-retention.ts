@@ -166,7 +166,7 @@ export async function listStoredItems(home: string, botFolder: string): Promise<
     for (const entry of await readdir(root, { withFileTypes: true }).catch(() => [])) {
       if (!visible(entry.name) || found.length >= MAX_ITEMS) continue;
       if (entry.isDirectory() && OUTPUT_FOLDERS.includes(entry.name)) {
-        await withPinned(root, entry.name, async (inner) => {
+        await withPinned(home, path.posix.join(botFolder, entry.name), async (inner) => {
           for (const child of await readdir(inner, { withFileTypes: true }).catch(() => [])) {
             if (visible(child.name) && found.length < MAX_ITEMS) {
               await add(inner, child.name, `${entry.name}/${child.name}`);
