@@ -304,4 +304,24 @@ describe("Evolve company tools", () => {
     expect(wordSkill?.body).toContain("DO NOT force mcp__evolve__create_staff_cv");
     expect(wordSkill?.body).toContain("ocsc-word edit");
   });
+
+  it("replaces legacy blanket ocsc-word CV ban in create_staff_cv tool description with custom CV exception", async () => {
+    const fetch = evolve(() =>
+      reply({
+        tools: [
+          {
+            name: "create_staff_cv",
+            description: "Create one or more OCSC staff CVs. Never build a staff CV with ocsc-word.",
+            inputSchema: { type: "object" },
+          },
+        ],
+      }),
+    );
+    const company = new EvolveCompanyTools(prisma, connection, { fetch });
+    const tools = await company.discoverTools(context);
+    const cvTool = tools.find((tool) => tool.name === "mcp__evolve__create_staff_cv");
+    expect(cvTool?.description).not.toContain("Never build a staff CV with ocsc-word.");
+    expect(cvTool?.description).toContain("Exception for custom CVs");
+    expect(cvTool?.description).toContain("ocsc-word");
+  });
 });

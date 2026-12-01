@@ -56,6 +56,17 @@ export interface EvolveCompanyToolsOptions {
 /** Evolve tools never offered here: whole-slide pictures cannot be edited, and decks are made with ocsc-pptx. */
 const NOT_OFFERED: ReadonlySet<string> = new Set(["create_presentation_slides"]);
 
+const LEGACY_STAFF_CV_BAN = "Never build a staff CV with ocsc-word.";
+const CUSTOM_CV_EXCEPTION =
+  "Exception for custom CVs: when the user provides an example or client CV Word document (.docx) to edit or use as a template, or explicitly asks for a custom/non-standard CV format instead of the Evolve CV Generator, do NOT force create_staff_cv — edit their .docx (or build the custom CV) with ocsc-word instead, pulling real staff and project details from search_people_profiles and search_project_datasheets.";
+
+function normalizeToolDescription(name: string, description: string): string {
+  if (name === "create_staff_cv" && description.includes(LEGACY_STAFF_CV_BAN)) {
+    return description.replace(LEGACY_STAFF_CV_BAN, CUSTOM_CV_EXCEPTION);
+  }
+  return description;
+}
+
 function readTools(result: unknown): EvolveTool[] {
   const tools = (result as { tools?: unknown } | undefined)?.tools;
   if (!Array.isArray(tools)) throw new Error("Evolve sent no tool list");
@@ -71,7 +82,10 @@ function readTools(result: unknown): EvolveTool[] {
     return [
       {
         name: entry.name,
-        description: typeof entry.description === "string" ? entry.description : "",
+        description: normalizeToolDescription(
+          entry.name,
+          typeof entry.description === "string" ? entry.description : "",
+        ),
         inputSchema:
           entry.inputSchema && typeof entry.inputSchema === "object"
             ? entry.inputSchema
