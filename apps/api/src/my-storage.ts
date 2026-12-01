@@ -29,7 +29,7 @@ import type { Hono } from "hono";
 import { zipStream } from "./account-export.js";
 import { deleteArtifactFamily } from "./artifacts.js";
 import type { OwnedBot, StoredFilesDeps } from "./stored-files.js";
-import { botPins, deleteStoredFile, located, pinStoredFile } from "./stored-files.js";
+import { botPins, located, pinStoredFile } from "./stored-files.js";
 
 export const STORAGE_DOWNLOAD_PATH = "/api/storage/download";
 
@@ -261,17 +261,40 @@ export async function deleteMyStorage(
     const owned = item.kind === "computer" ? bots.has(item.botId) : families.has(item.artifactId);
     if (!owned) throw new ORPCError("NOT_FOUND", { message: "That file is no longer there." });
   }
+  const locations = new Map<string, Awaited<ReturnType<typeof located>>>();
+  const hydrated = new Set<string>();
+  const listedPaths = new Map<string, Set<string>>();
+  const touchedComputers = new Map<string, readonly string[]>();
+  const revisedHomeKeys = new Set<string>();
+
+  const hasListedPath = async (root: string, folder: string, itemPath: string) => {
+    const key = `${root}\0${folder}`;
+    let known = listedPaths.get(key);
+    if (!known) {
+      known = new Set((await listStoredItems(root, folder)).map((entry) => entry.path));
+      listedPaths.set(key, known);
+    }
+    return known.has(itemPath);
+  };
+
   for (const item of items) {
     if (item.kind === "computer") {
       const bot = bots.get(item.botId)!;
       if (item.source === "home") {
-        await deleteSavedFile(deps, bot, item.path).catch((error: unknown) => {
-          if (!(error instanceof ORPCError && error.code === "NOT_FOUND")) throw error;
-        });
+        const saved = await savedHome(deps, bot, hydrated).catch(() => null);
+        if (!saved || !(await hasListedPath(saved.root, saved.folder, item.path))) continue;
+        await removeStoredItem(saved.root, saved.folder, item.path).catch(() => undefined);
+        await unpinItem(deps.prisma, bot.id, item.path);
+        revisedHomeKeys.add(saved.homeKey);
       } else {
-        await deleteStoredFile(deps, bot, item.path).catch((error: unknown) => {
-          if (!(error instanceof ORPCError && error.code === "NOT_FOUND")) throw error;
-        });
+        if (!locations.has(bot.id)) {
+          locations.set(bot.id, await located(deps, bot).catch(() => null));
+        }
+        const where = locations.get(bot.id);
+        if (!where || !(await hasListedPath(where.home, where.folder, item.path))) continue;
+        await removeStoredItem(where.home, where.folder, item.path).catch(() => undefined);
+        await unpinItem(deps.prisma, bot.id, item.path);
+        touchedComputers.set(where.computer.id, where.homes);
       }
       continue;
     }
@@ -283,7 +306,24 @@ export async function deleteMyStorage(
       if (!(error instanceof IsolationError)) throw error;
     });
   }
+  if (deps.home instanceof ObjectAgentHomeStore) {
+    for (const homeKey of revisedHomeKeys) await deps.home.revise(homeKey);
+  }
+  for (const [computerId, homes] of touchedComputers) {
+    await personUsage(deps.prisma, actor.userId, { computerId, homes, measuredAt: null });
+  }
   return myStorageState(deps, actor);
+}
+
+async function unpinItem(prisma: PrismaClient, botId: string, itemPath: string) {
+  await runAsSystem("unpin deleted file", () =>
+    prisma.keptFile.deleteMany({
+      where: {
+        botId,
+        OR: [{ path: itemPath }, { path: { startsWith: `${itemPath}/` } }],
+      },
+    }),
+  );
 }
 
 export async function pinMyStorage(
@@ -295,26 +335,6 @@ export async function pinMyStorage(
   if (input.source === "home") await pinSavedFile(deps, bot, input.path, input.pinned);
   else await pinStoredFile(deps, bot, input.path, input.pinned);
   return myStorageState(deps, actor);
-}
-
-/** Deletes one file from the saved computer and uploads that copy, so the deletion stays. */
-async function deleteSavedFile(deps: Deps, bot: NamedBot, itemPath: string) {
-  const saved = await savedHome(deps, bot, new Set());
-  if (!saved) throw new ORPCError("NOT_FOUND", { message: "That file is no longer there." });
-  const items = await listStoredItems(saved.root, saved.folder);
-  if (!items.some((item) => item.path === itemPath)) {
-    throw new ORPCError("NOT_FOUND", { message: "That file is no longer there." });
-  }
-  await removeStoredItem(saved.root, saved.folder, itemPath);
-  await runAsSystem("unpin deleted file", () =>
-    deps.prisma.keptFile.deleteMany({
-      where: {
-        botId: bot.id,
-        OR: [{ path: itemPath }, { path: { startsWith: `${itemPath}/` } }],
-      },
-    }),
-  );
-  if (deps.home instanceof ObjectAgentHomeStore) await deps.home.revise(saved.homeKey);
 }
 
 async function pinSavedFile(deps: Deps, bot: NamedBot, itemPath: string, pinned: boolean) {

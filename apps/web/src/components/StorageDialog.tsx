@@ -35,7 +35,7 @@ const DAY_MS = 86_400_000;
 /** Checked again this often while the app stays open, so a full limit is noticed the same day. */
 const RECHECK_MS = 30 * 60_000;
 const OFFER_DELAY_MS = 3_000;
-const MAX_SELECTION = 200;
+const MAX_BATCH = 200;
 
 function formatSize(bytes: number) {
   if (bytes >= 1024 ** 3) return `${(bytes / 1024 ** 3).toFixed(1)} GB`;
@@ -160,6 +160,7 @@ export function StorageDialog({
 
   const apply = (next: MyStorageState) => {
     queryClient.setQueryData(options.queryKey, next);
+    void queryClient.invalidateQueries({ queryKey: queries.computer.myMeters.queryKey });
     const keys = new Set(next.items.map(storageItemKey));
     setSelected((current) => new Set([...current].filter((key) => keys.has(key))));
   };
@@ -179,20 +180,22 @@ export function StorageDialog({
     setSelected((current) => {
       const next = new Set(current);
       const key = storageItemKey(item);
-      if (on && next.size < MAX_SELECTION) next.add(key);
+      if (on) next.add(key);
       else next.delete(key);
       return next;
     });
 
   const allShownSelected =
     shown.length > 0 && shown.every((item) => selected.has(storageItemKey(item)));
+  const someShownSelected =
+    shown.length > 0 && shown.some((item) => selected.has(storageItemKey(item)));
   const selectShown = (on: boolean) =>
     setSelected((current) => {
       const next = new Set(current);
       for (const item of shown) {
         const key = storageItemKey(item);
         if (!on) next.delete(key);
-        else if (next.size < MAX_SELECTION) next.add(key);
+        else next.add(key);
       }
       return next;
     });
@@ -201,13 +204,16 @@ export function StorageDialog({
     void run(
       "download",
       async () => {
-        const { url } = await queries.computer.myStorageDownload.call({
-          items: chosen.map((item) => item.ref),
-        });
-        const anchor = document.createElement("a");
-        anchor.href = url;
-        anchor.rel = "noopener";
-        anchor.click();
+        const refs = chosen.map((item) => item.ref);
+        for (let i = 0; i < refs.length; i += MAX_BATCH) {
+          const { url } = await queries.computer.myStorageDownload.call({
+            items: refs.slice(i, i + MAX_BATCH),
+          });
+          const anchor = document.createElement("a");
+          anchor.href = url;
+          anchor.rel = "noopener";
+          anchor.click();
+        }
       },
       t`Could not download the files`,
     );
@@ -340,9 +346,10 @@ export function StorageDialog({
                     <Checkbox
                       id="storage-select-all"
                       checked={allShownSelected}
-                      onCheckedChange={(checked) => selectShown(Boolean(checked))}
+                      indeterminate={someShownSelected && !allShownSelected}
+                      onCheckedChange={(checked) => selectShown(checked === true)}
                     />
-                    <label htmlFor="storage-select-all">
+                    <label htmlFor="storage-select-all" className="cursor-pointer select-none">
                       <Trans>Select all</Trans>
                     </label>
                   </div>
@@ -447,11 +454,13 @@ export function StorageDialog({
           }
           onCancel={() => setConfirming(false)}
           onConfirm={async () => {
-            apply(
-              await queries.computer.deleteMyStorage.call({
-                items: chosen.map((item) => item.ref),
-              }),
-            );
+            const refs = chosen.map((item) => item.ref);
+            for (let i = 0; i < refs.length; i += MAX_BATCH) {
+              const next = await queries.computer.deleteMyStorage.call({
+                items: refs.slice(i, i + MAX_BATCH),
+              });
+              apply(next);
+            }
             setConfirming(false);
           }}
         />
