@@ -295,4 +295,13 @@ describe("Evolve company tools", () => {
     }
     expect(OCSC_SKILLS.length).toBeGreaterThan(0);
   });
+
+  it("allows custom CVs from uploaded Word documents via ocsc-word while keeping create_staff_cv for standard OCSC CVs", () => {
+    const wordSkill = OCSC_SKILLS.find((skill) => skill.name === "ocsc-word");
+    expect(wordSkill).toBeDefined();
+    expect(wordSkill?.body).toContain("mcp__evolve__create_staff_cv");
+    expect(wordSkill?.body).toContain("Custom / non-standard CV");
+    expect(wordSkill?.body).toContain("DO NOT force mcp__evolve__create_staff_cv");
+    expect(wordSkill?.body).toContain("ocsc-word edit");
+  });
 });

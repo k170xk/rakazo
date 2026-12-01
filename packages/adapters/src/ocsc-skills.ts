@@ -71,7 +71,12 @@ Call read_file on any extracted PNG/JPEG/WebP image path (e.g. work/extracted/re
 
 const WORD_INSTRUCTIONS = `Use this whenever the person wants a Word document, report, letter, memo, method statement, specification or any .docx, or wants one changed.
 
-A person's OCSC CV for a tender, bid or client — their profile, jobs and project experience — is mcp__evolve__create_staff_cv, not a document you write here. Call that tool immediately and do not draft the CV, pick the people or the jobs, or ask them to choose in chat. The first card takes one person or several; the later cards apply the same projects, special mentions and other projects to every CV.
+STAFF CVs — STANDARD vs CUSTOM
+- Standard OCSC CV (no custom/example CV file attached): a person's standard OCSC CV for a tender, bid or client — their profile, jobs and project experience — is mcp__evolve__create_staff_cv, not a document you write here. Call that tool immediately and do not draft the CV, pick the people or the jobs, or ask them to choose in chat. The first card takes one person or several; the later cards apply the same projects, special mentions and other projects to every CV.
+- Custom / non-standard CV (example or client .docx attached, or user explicitly asks for a custom CV format): when the person uploads an example or client CV Word document (.docx) to edit or use as a template, or explicitly asks for a custom/non-standard CV instead of the standard Evolve CV Generator (including if they decline a create_staff_cv card because they need a custom format), DO NOT force mcp__evolve__create_staff_cv. Instead, work directly with ocsc-word:
+  1. Fetch and read their example .docx with ocsc-word read --in <their file>.docx (preserving their exact layout, tables, fonts and styles; never rebuild an uploaded template from scratch with ocsc-word new).
+  2. Look up real staff details (bio, qualifications, role, headshot) with mcp__evolve__search_people_profiles and real project facts with mcp__evolve__search_project_datasheets — never invent qualifications, dates or project experience.
+  3. Update their .docx using ocsc-word edit --in <their file>.docx --spec <edits>.json --out outputs/<Person-Name>-CV.docx (add --clean for a clean custom CV unless they asked for tracked changes; use replace_text, replace_paragraphs, fill_fields, set_table_cell, add_table_row, delete_table_row and replace_image for headshots/photos). When making several custom CVs from one example .docx, run ocsc-word edit once per person into outputs/<Person-Name>-CV.docx and send each file with attach_file.
 
 Use write_file and the ocsc tool (document runners; no full computer needed): every ocsc-word command below runs as the ocsc tool with program word and the rest of the command as args, one item per word. Always use ocsc-word. Never build a .docx another way (no python-docx, pandoc, LibreOffice or the docx npm package), because only ocsc-word keeps the OCSC branding. ${INLINE_SPEC_NOTE}
 
@@ -912,7 +917,8 @@ export const OCSC_SKILLS: OcscSkill[] = [
   },
   {
     name: "ocsc-word",
-    description: "Any Word document or report (.docx): OCSC-branded, made with ocsc-word",
+    description:
+      "Any Word document, report or custom/example Word CV (.docx): OCSC-branded or editing an uploaded .docx with ocsc-word",
     body: WORD_INSTRUCTIONS,
   },
   {
