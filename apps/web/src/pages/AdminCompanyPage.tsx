@@ -71,6 +71,7 @@ import { ReplyFailuresSection } from "./AdminReplyFailures";
 import { RoutineActivitySection } from "./AdminRoutineActivity";
 import { SharedAppsSection } from "./AdminSharedApps";
 import { StaffLimitsSection } from "./AdminStaffLimits";
+import { StaffModelsSection } from "./AdminStaffModels";
 import { StaffSpendingSection } from "./AdminStaffSpending";
 import { WindowChrome } from "./WindowChrome";
 
@@ -178,6 +179,7 @@ function CompanyAdminPanels() {
       queryClient.invalidateQueries({ queryKey: queries.me.key() }),
       queryClient.invalidateQueries({ queryKey: queries.agentSkills.list.queryKey() }),
       queryClient.invalidateQueries({ queryKey: ["company-admin", "catalog"] }),
+      queryClient.invalidateQueries({ queryKey: queries.companyAdmin.staffLimits.get.queryKey() }),
     ]);
   }
 
@@ -188,6 +190,7 @@ function CompanyAdminPanels() {
           <div className="space-y-10">
             <CompanyModelSection state={data} onSaved={saved} />
             <CompanyProviderKeysSection state={data} onSaved={saved} />
+            <StaffModelsSection state={data} onSaved={saved} />
             <CompanyAssistantModelsSection state={data} onSaved={saved} />
           </div>
         );
@@ -634,7 +637,7 @@ function CompanyProviderKeysSection({
     <Section
       id="company-providers"
       title={t`Additional company providers`}
-      description={t`Add API keys for extra providers such as OpenRouter, Anthropic, Google, or Azure OpenAI. Everyone still defaults to the company model above, while Evolve assistants and people allowed to choose models in Staff limits can use these company keys without pasting their own.`}
+      description={t`Add API keys for extra providers such as OpenRouter, Anthropic, Google, or Azure OpenAI. Everyone still defaults to the company model above, while staff allowed to choose models below and Evolve assistants can use these company keys without pasting their own.`}
     >
       {configured.length > 0 ? (
         <div className="space-y-2">

@@ -1413,7 +1413,7 @@ msgid "Add another"
 msgstr "Dodaj kolejne"
 
 #: src/pages/AdminCompanyPage.tsx
-msgid "Add API keys for extra providers such as OpenRouter, Anthropic, Google, or Azure OpenAI. Everyone still defaults to the company model above, while Evolve assistants and people allowed to choose models in Staff limits can use these company keys without pasting their own."
+msgid "Add API keys for extra providers such as OpenRouter, Anthropic, Google, or Azure OpenAI. Everyone still defaults to the company model above, while staff allowed to choose models below and Evolve assistants can use these company keys without pasting their own."
 msgstr ""
 
 #: src/pages/AdminDefaultAgents.tsx
@@ -1888,6 +1888,11 @@ msgstr "Wyrównanie"
 msgid "All"
 msgstr "Wszystkie"
 
+#. placeholder {0}: counts.all
+#: src/pages/AdminStaffModels.tsx
+msgid "All ({0})"
+msgstr ""
+
 #: src/components/ModelCredits.tsx
 msgid "All {credit} goes to model usage."
 msgstr "Cała kwota {credit} pokrywa użycie modeli."
@@ -1913,6 +1918,10 @@ msgstr "All documents"
 #: src/components/office/word/WordRibbon.tsx
 msgid "All markup"
 msgstr "Wszystkie znaczniki"
+
+#: src/pages/AdminStaffLimits.tsx
+msgid "All providers"
+msgstr ""
 
 #: src/components/integrations/space-availability.tsx
 msgid "All spaces"
@@ -2022,6 +2031,7 @@ msgid "Always open {site}"
 msgstr "Zawsze otwieraj {site}"
 
 #: src/pages/AdminStaffLimits.tsx
+#: src/pages/AdminStaffModels.tsx
 msgid "Always uses the company model"
 msgstr ""
 
@@ -3006,6 +3016,11 @@ msgstr "Połączenia"
 msgid "Can add OCSC's company introduction and real project photos"
 msgstr ""
 
+#. placeholder {0}: counts.choose
+#: src/pages/AdminStaffModels.tsx
+msgid "Can choose ({0})"
+msgstr ""
+
 #: src/components/integrations/ocsc-tools-section.tsx
 msgid "Can show tracked changes marked up in the PDF when you want them"
 msgstr ""
@@ -3498,6 +3513,10 @@ msgstr ""
 msgid "Choose what assistants may do with each document in Evolve's Document Library. Read only lets them search and quote it. Template lets them fill in a copy of a Word file. Hidden keeps it out of every answer. Changes apply straight away and are saved in Evolve."
 msgstr "Choose what assistants may do with each document in Evolve's Document Library. Read only lets them search and quote it. Template lets them fill in a copy of a Word file. Hidden keeps it out of every answer. Changes apply straight away and are saved in Evolve."
 
+#: src/pages/AdminStaffModels.tsx
+msgid "Choose whether staff stay on the company model or can pick their own models, and enable specific models per person from your connected providers."
+msgstr ""
+
 #: src/components/pages/SharePopover.tsx
 msgid "Choose who can open this, or download a copy."
 msgstr ""
@@ -3507,11 +3526,13 @@ msgid "Choose who can open this."
 msgstr ""
 
 #: src/pages/AdminStaffLimits.tsx
+#: src/pages/AdminStaffModels.tsx
 msgid "Chooses"
 msgstr ""
 
 #. placeholder {0}: person.allowedModels.length
 #: src/pages/AdminStaffLimits.tsx
+#: src/pages/AdminStaffModels.tsx
 msgid "Chooses from {0}"
 msgstr ""
 
@@ -3552,6 +3573,11 @@ msgstr ""
 #: src/pages/shell/dialogs.tsx
 msgid "Clear"
 msgstr "Wyczyść"
+
+#. placeholder {0}: allowed.size
+#: src/pages/AdminStaffLimits.tsx
+msgid "Clear ({0})"
+msgstr ""
 
 #. placeholder {0}: bot.name
 #: src/pages/shell/dialogs.tsx
@@ -3645,6 +3671,7 @@ msgstr ""
 #: src/components/render-studio/RenderStudioDialog.tsx
 #: src/components/tour/ocsc-tour.tsx
 #: src/pages/AdminStaffLimits.tsx
+#: src/pages/AdminStaffModels.tsx
 #: src/pages/KnowledgeSection.tsx
 #: src/pages/MessagingSettingsPanel.tsx
 #: src/pages/ModelSettingsOverlay.tsx
@@ -3979,6 +4006,7 @@ msgstr ""
 
 #: src/pages/AdminCompanyPage.tsx
 #: src/pages/AdminStaffLimits.tsx
+#: src/pages/AdminStaffModels.tsx
 msgid "Company model"
 msgstr ""
 
@@ -4004,10 +4032,12 @@ msgid "Company provider key saved"
 msgstr ""
 
 #: src/pages/AdminStaffLimits.tsx
+#: src/pages/AdminStaffModels.tsx
 msgid "Company setting (company model)"
 msgstr ""
 
 #: src/pages/AdminStaffLimits.tsx
+#: src/pages/AdminStaffModels.tsx
 msgid "Company setting (may choose)"
 msgstr ""
 
@@ -5149,6 +5179,10 @@ msgstr "Nie udało się zapisać grupy"
 msgid "Could not save model"
 msgstr "Nie udało się zapisać modelu"
 
+#: src/pages/AdminStaffModels.tsx
+msgid "Could not save model access"
+msgstr ""
+
 #: src/pages/shell/use-routine-editor.ts
 msgid "Could not save routine"
 msgstr "Nie udało się zapisać rutyny"
@@ -5358,6 +5392,7 @@ msgstr "Nie udało się zaktualizować aplikacji"
 
 #: src/pages/AdminCompanyPage.tsx
 #: src/pages/AdminCompanyTools.tsx
+#: src/pages/AdminStaffModels.tsx
 msgid "Could not update the company setting"
 msgstr ""
 
@@ -5490,6 +5525,10 @@ msgstr ""
 
 #: src/pages/AdminStaffLimits.tsx
 msgid "Couldn't load staff limits"
+msgstr ""
+
+#: src/pages/AdminStaffModels.tsx
+msgid "Couldn't load staff model access"
 msgstr ""
 
 #: src/pages/AdminStaffSpending.tsx
@@ -5869,6 +5908,11 @@ msgstr ""
 #: src/components/office/sheet/SheetRibbon.tsx
 msgid "Custom"
 msgstr "Niestandardowy"
+
+#. placeholder {0}: counts.custom
+#: src/pages/AdminStaffModels.tsx
+msgid "Custom ({0})"
+msgstr ""
 
 #: src/components/office/sheet/SheetRibbon.tsx
 #: src/components/office/slides/SlidesRibbon.tsx
@@ -6764,6 +6808,7 @@ msgstr ""
 #: src/pages/AccountSettingsOverlay.tsx
 #: src/pages/AdminCompanySkills.tsx
 #: src/pages/AdminStaffLimits.tsx
+#: src/pages/AdminStaffModels.tsx
 #: src/pages/McpServersOverlay.tsx
 #: src/pages/ScratchpadSection.tsx
 msgid "Edit"
@@ -7660,6 +7705,10 @@ msgstr ""
 #: src/pages/Artifacts.tsx
 msgid "Filter by date"
 msgstr "Filtruj według daty"
+
+#: src/pages/AdminStaffLimits.tsx
+msgid "Filter by provider"
+msgstr ""
 
 #: src/pages/AdminDefaultAgents.tsx
 msgid "Filter default agents…"
@@ -9492,6 +9541,7 @@ msgstr "Wczytywanie dostawców głosu…"
 #: src/pages/AdminReplyFailures.tsx
 #: src/pages/AdminRoutineActivity.tsx
 #: src/pages/AdminStaffLimits.tsx
+#: src/pages/AdminStaffModels.tsx
 #: src/pages/AdminStaffSpending.tsx
 #: src/pages/Artifacts.tsx
 #: src/pages/IntegrationSetup.tsx
@@ -9760,6 +9810,7 @@ msgid "Maximum output tokens"
 msgstr "Maksymalna liczba tokenów odpowiedzi"
 
 #: src/pages/AdminStaffLimits.tsx
+#: src/pages/AdminStaffModels.tsx
 msgid "May choose models"
 msgstr ""
 
@@ -9815,6 +9866,10 @@ msgstr "Członkowie ({0})"
 
 #: src/pages/AdminCompanyPage.tsx
 msgid "Members choose models"
+msgstr ""
+
+#: src/pages/AdminStaffModels.tsx
+msgid "Members choose models by default"
 msgstr ""
 
 #: src/pages/AdminCompanyPage.tsx
@@ -10039,11 +10094,17 @@ msgstr ""
 msgid "Model & tools"
 msgstr ""
 
+#. placeholder {0}: person.name
+#: src/pages/AdminStaffModels.tsx
+msgid "Model access saved for {0}"
+msgstr ""
+
 #: src/pages/AdminStaffSpending.tsx
 msgid "Model calls"
 msgstr ""
 
 #: src/pages/AdminStaffLimits.tsx
+#: src/pages/AdminStaffModels.tsx
 msgid "Model choice"
 msgstr ""
 
@@ -10080,6 +10141,7 @@ msgid "Model override"
 msgstr ""
 
 #: src/pages/AdminStaffLimits.tsx
+#: src/pages/AdminStaffModels.tsx
 #: src/pages/ModelSettingsOverlay.tsx
 #: src/pages/SpaceSettingOverrides.tsx
 msgid "Models"
@@ -10988,6 +11050,10 @@ msgstr ""
 msgid "No matching models"
 msgstr "Brak pasujących modeli"
 
+#: src/pages/AdminStaffModels.tsx
+msgid "No matching people."
+msgstr ""
+
 #: src/pages/GroupPanel.tsx
 msgid "No members yet"
 msgstr "Brak członków"
@@ -11571,6 +11637,10 @@ msgstr ""
 
 #: src/pages/AdminCompanyVoice.tsx
 msgid "Off hides voice, dictation and calls for every member, admins included."
+msgstr ""
+
+#: src/pages/AdminStaffModels.tsx
+msgid "Off: everyone runs on the company model unless enabled individually below. On: everyone can choose models unless restricted below."
 msgstr ""
 
 #: src/pages/AdminCompanyPage.tsx
@@ -12428,6 +12498,7 @@ msgstr "Uprawnienia"
 
 #: src/pages/AdminRoutineActivity.tsx
 #: src/pages/AdminStaffLimits.tsx
+#: src/pages/AdminStaffModels.tsx
 #: src/pages/AdminStaffSpending.tsx
 #: src/pages/shell/evolve-references.tsx
 msgid "Person"
@@ -13666,6 +13737,7 @@ msgstr ""
 #: src/pages/AdminReplyFailures.tsx
 #: src/pages/AdminRoutineActivity.tsx
 #: src/pages/AdminStaffLimits.tsx
+#: src/pages/AdminStaffModels.tsx
 #: src/pages/AdminStaffSpending.tsx
 #: src/pages/Auth.tsx
 #: src/pages/ModelRoleSettings.tsx
@@ -13967,6 +14039,7 @@ msgstr "sobota"
 #: src/components/vault/VaultItemEditor.tsx
 #: src/pages/AccountSettingsOverlay.tsx
 #: src/pages/AdminStaffLimits.tsx
+#: src/pages/AdminStaffModels.tsx
 #: src/pages/Board.tsx
 #: src/pages/ExternalConversationSettings.tsx
 #: src/pages/GroupPanel.tsx
@@ -14301,6 +14374,10 @@ msgstr "Szukaj modeli"
 
 #: src/components/AskCard.tsx
 msgid "Search other projects"
+msgstr ""
+
+#: src/pages/AdminStaffModels.tsx
+msgid "Search people"
 msgstr ""
 
 #: src/components/AskCard.tsx
@@ -15233,6 +15310,7 @@ msgid "someone in Evolve"
 msgstr "ktoś w Evolve"
 
 #: src/pages/AdminStaffLimits.tsx
+#: src/pages/AdminStaffModels.tsx
 msgid "Someone who may choose can change their assistants' and routines' models. Anyone else runs on the company model."
 msgstr ""
 
@@ -15383,6 +15461,10 @@ msgstr ""
 
 #: src/pages/AdminCompanyPage.tsx
 msgid "Staff limits"
+msgstr ""
+
+#: src/pages/AdminStaffModels.tsx
+msgid "Staff model access"
 msgstr ""
 
 #: src/pages/AdminApps.tsx
@@ -17455,6 +17537,10 @@ msgstr "Użyj znalezionego modelu"
 
 #: src/components/apps/AppCodePanel.tsx
 msgid "Use a new name like Chart.tsx or theme.css."
+msgstr ""
+
+#: src/pages/AdminStaffModels.tsx
+msgid "Use company setting"
 msgstr ""
 
 #: src/pages/AdminStaffLimits.tsx

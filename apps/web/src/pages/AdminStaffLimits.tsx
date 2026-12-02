@@ -544,24 +544,36 @@ function PersonEditor({
   );
 }
 
-function AllowedModelsPicker({
+export function AllowedModelsPicker({
   models,
   loading,
   allowed,
   onChange,
+  idPrefix = "allowed",
 }: {
   models: ModelCatalogEntry[];
   loading: boolean;
   allowed: Set<string>;
   onChange: (next: Set<string>) => void;
+  idPrefix?: string;
 }) {
   const { t } = useLingui();
   const [filter, setFilter] = useState("");
+  const [providerFilter, setProviderFilter] = useState("");
   const [companyOnly, setCompanyOnly] = useState(false);
   const hasCompanyModels = models.some((entry) => entry.managed);
+  const providers = useMemo(() => {
+    const seen = new Map<string, string>();
+    for (const entry of models) {
+      if (companyOnly && !entry.managed) continue;
+      if (!seen.has(entry.provider)) seen.set(entry.provider, entry.providerName ?? entry.provider);
+    }
+    return [...seen.entries()].sort((a, b) => a[1].localeCompare(b[1]));
+  }, [companyOnly, models]);
   const shown = models
     .filter((entry) => {
       if (companyOnly && !entry.managed) return false;
+      if (providerFilter && entry.provider !== providerFilter) return false;
       const text =
         `${entry.providerName ?? entry.provider} ${entry.label || entry.id} ${entry.id}`.toLowerCase();
       return text.includes(filter.trim().toLowerCase());
@@ -596,14 +608,37 @@ function AllowedModelsPicker({
           onChange={(event) => setFilter(event.target.value)}
           className="max-w-xs"
         />
+        {providers.length > 1 ? (
+          <NativeSelect
+            aria-label={t`Filter by provider`}
+            value={providerFilter}
+            onChange={(event) => setProviderFilter(event.target.value)}
+            className="w-auto"
+          >
+            <NativeSelectOption value="">{t`All providers`}</NativeSelectOption>
+            {providers.map(([id, name]) => (
+              <NativeSelectOption key={id} value={id}>
+                {name}
+              </NativeSelectOption>
+            ))}
+          </NativeSelect>
+        ) : null}
         {hasCompanyModels ? (
           <Button
             type="button"
             variant={companyOnly ? "secondary" : "outline"}
             size="sm"
-            onClick={() => setCompanyOnly((current) => !current)}
+            onClick={() => {
+              setCompanyOnly((current) => !current);
+              setProviderFilter("");
+            }}
           >
             <Trans>Company keys only</Trans>
+          </Button>
+        ) : null}
+        {allowed.size > 0 ? (
+          <Button type="button" variant="ghost" size="sm" onClick={() => onChange(new Set())}>
+            <Trans>Clear ({allowed.size})</Trans>
           </Button>
         ) : null}
       </div>
@@ -613,14 +648,15 @@ function AllowedModelsPicker({
         <div className="grid max-h-64 gap-1 overflow-y-auto rounded-lg border border-border p-2 sm:grid-cols-2">
           {shown.map((entry) => {
             const key = allowedModelKey(entry.provider, entry.id);
+            const checkboxId = `${idPrefix}-${key}`;
             return (
               <label
                 key={key}
-                htmlFor={`allowed-${key}`}
+                htmlFor={checkboxId}
                 className="flex cursor-pointer items-center gap-2 rounded px-1.5 py-1 text-[13px] hover:bg-muted"
               >
                 <Checkbox
-                  id={`allowed-${key}`}
+                  id={checkboxId}
                   checked={allowed.has(key)}
                   onCheckedChange={(checked) => toggle(key, checked === true)}
                 />
