@@ -2948,6 +2948,10 @@ export type MyStorageState = z.infer<typeof MyStorageStateSchema>;
 export const MyMetersSchema = z.object({
   usedBytes: z.number().nonnegative(),
   limitBytes: z.number().nonnegative(),
+  /** Temporary working files in the agent workbench cache (auto-cleared). */
+  computerBytes: z.number().nonnegative().default(0),
+  /** Bot-generated files attached in chats (stored in cloud object storage). */
+  chatBytes: z.number().nonnegative().default(0),
   usagePercent: z.number().int().min(0).max(100).nullable(),
   /** A chat file will be deleted within a week. */
   chatExpiring: z.boolean(),

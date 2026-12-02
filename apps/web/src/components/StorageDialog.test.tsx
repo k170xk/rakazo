@@ -75,6 +75,8 @@ vi.mock("../lib/query", () => ({
           queryFn: async () => ({
             usedBytes: mockState.usedBytes,
             limitBytes: mockState.limitBytes,
+            computerBytes: mockState.computerBytes,
+            chatBytes: mockState.chatBytes,
             usagePercent: 0,
             chatExpiring: false,
             activeRoutines: 0,

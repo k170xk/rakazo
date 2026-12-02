@@ -221,6 +221,8 @@ export async function myMeters(deps: Deps, actor: Actor): Promise<MyMeters> {
   return {
     usedBytes: usage.usedBytes,
     limitBytes: usage.limitBytes,
+    computerBytes: usage.computerBytes,
+    chatBytes: usage.chatBytes,
     usagePercent: monthlyAllowancePercent(spent, limits.monthlyBudgetUsd),
     chatExpiring,
     activeRoutines,

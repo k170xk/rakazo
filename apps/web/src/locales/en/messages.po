@@ -199,11 +199,6 @@ msgstr "{0, plural, one {# task updated} other {# tasks updated}}"
 msgid "{0, plural, one {# tool} other {# tools}}"
 msgstr "{0, plural, one {# tool} other {# tools}}"
 
-#. placeholder {0}: data.computerRetentionDays
-#: src/components/StorageDialog.tsx
-msgid "{0, plural, one {Computer files nobody changes for # day are deleted unless pinned.} other {Computer files nobody changes for # days are deleted unless pinned.}}"
-msgstr "{0, plural, one {Computer files nobody changes for # day are deleted unless pinned.} other {Computer files nobody changes for # days are deleted unless pinned.}}"
-
 #. placeholder {0}: chosen.length
 #: src/components/StorageDialog.tsx
 msgid "{0, plural, one {Delete # file ({chosenSize})?} other {Delete # files ({chosenSize})?}}"
@@ -233,6 +228,11 @@ msgstr "{0, plural, one {Seen by # person} other {Seen by # people}}"
 #: src/pages/model-settings/space-bots-model.tsx
 msgid "{0, plural, one {Switch # agent to the space default?} other {Switch # agents to the space default?}}"
 msgstr "{0, plural, one {Switch # agent to the space default?} other {Switch # agents to the space default?}}"
+
+#. placeholder {0}: data.computerRetentionDays
+#: src/components/StorageDialog.tsx
+msgid "{0, plural, one {Unpinned agent cache files nobody changes for # day are deleted.} other {Unpinned agent cache files nobody changes for # days are deleted.}}"
+msgstr "{0, plural, one {Unpinned agent cache files nobody changes for # day are deleted.} other {Unpinned agent cache files nobody changes for # days are deleted.}}"
 
 #. placeholder {0}: Math.ceil(oauth.expiresInSeconds / 60)
 #: src/pages/model-settings/connection-controls.tsx
@@ -468,12 +468,6 @@ msgstr "{0} on"
 #: src/pages/AdminInfrastructure.tsx
 msgid "{0} on · {1} off"
 msgstr "{0} on · {1} off"
-
-#. placeholder {0}: formatSize(data.computerBytes)
-#. placeholder {1}: formatSize(data.chatBytes)
-#: src/components/StorageDialog.tsx
-msgid "{0} on agent computers · {1} attached in chats."
-msgstr "{0} on agent computers · {1} attached in chats."
 
 #. placeholder {0}: baseline.totalOnScheduleTasks
 #. placeholder {1}: baseline.totalAheadTasks
@@ -1728,6 +1722,19 @@ msgstr "Agent"
 #: src/lib/browser-notifications.ts
 msgid "Agent"
 msgstr "Agent"
+
+#: src/components/SidebarMeters.tsx
+msgid "Agent cache"
+msgstr "Agent cache"
+
+#: src/components/StorageDialog.tsx
+msgid "Agent cache holds temporary working files agents create while processing documents (scratch files clear automatically after 3 days). Uploaded and attached chat files stay in cloud storage and are re-downloaded automatically when an agent needs them."
+msgstr "Agent cache holds temporary working files agents create while processing documents (scratch files clear automatically after 3 days). Uploaded and attached chat files stay in cloud storage and are re-downloaded automatically when an agent needs them."
+
+#. placeholder {0}: formatSize(data.computerBytes)
+#: src/components/StorageDialog.tsx
+msgid "Agent cache: {0}"
+msgstr "Agent cache: {0}"
 
 #: src/components/AccountDataSettings.tsx
 msgid "Agent from another app"
@@ -3282,6 +3289,11 @@ msgstr "Chat Completions"
 #: src/pages/shell/keyboard-shortcuts-dialog.tsx
 msgid "Chat details"
 msgstr "Chat details"
+
+#. placeholder {0}: formatSize(data.chatBytes)
+#: src/components/StorageDialog.tsx
+msgid "Chat files (cloud): {0}"
+msgstr "Chat files (cloud): {0}"
 
 #: src/pages/AdminInfrastructure.tsx
 msgid "Chat replies"
@@ -12052,6 +12064,18 @@ msgstr "Oval"
 msgid "Overall progress"
 msgstr "Overall progress"
 
+#: src/components/SidebarMeters.tsx
+#: src/components/StorageDialog.tsx
+msgid "Overall storage"
+msgstr "Overall storage"
+
+#. placeholder {0}: formatSize(data.usedBytes)
+#. placeholder {1}: formatSize(data.limitBytes)
+#. placeholder {2}: formatSize(cacheBytes)
+#: src/components/SidebarMeters.tsx
+msgid "Overall storage ({0} / {1}) · Agent cache {2}"
+msgstr "Overall storage ({0} / {1}) · Agent cache {2}"
+
 #: src/pages/AdminInfrastructure.tsx
 msgid "Overflow"
 msgstr "Overflow"
@@ -15570,10 +15594,6 @@ msgstr "Stopped."
 msgid "Stopping…"
 msgstr "Stopping…"
 
-#: src/components/SidebarMeters.tsx
-msgid "Storage"
-msgstr "Storage"
-
 #: src/pages/AdminCompanyPage.tsx
 #: src/pages/AdminComputerAccess.tsx
 msgid "Storage and cleanup"
@@ -15596,8 +15616,6 @@ msgstr "Storage per person"
 msgid "Storage pool"
 msgstr "Storage pool"
 
-#: src/components/SidebarMeters.tsx
-#: src/components/StorageDialog.tsx
 #: src/pages/shell/files-tab.tsx
 msgid "Storage used"
 msgstr "Storage used"
@@ -15876,6 +15894,10 @@ msgstr "Template"
 #: src/pages/AdminDocumentLibrary.tsx
 msgid "Templates"
 msgstr "Templates"
+
+#: src/components/SidebarMeters.tsx
+msgid "Temporary working files agents create while processing documents. These clear automatically after a few days; your uploaded and attached chat files stay in cloud storage and are re-downloaded automatically if an agent needs them again."
+msgstr "Temporary working files agents create while processing documents. These clear automatically after a few days; your uploaded and attached chat files stay in cloud storage and are re-downloaded automatically if an agent needs them again."
 
 #: src/components/AppScopeAskCard.tsx
 msgid "Tenant app"

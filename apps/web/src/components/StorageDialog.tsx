@@ -38,6 +38,7 @@ const OFFER_DELAY_MS = 3_000;
 const MAX_BATCH = 200;
 
 function formatSize(bytes: number) {
+  if (bytes <= 0) return "0 KB";
   if (bytes >= 1024 ** 3) return `${(bytes / 1024 ** 3).toFixed(1)} GB`;
   if (bytes >= 1024 ** 2) return `${(bytes / 1024 ** 2).toFixed(1)} MB`;
   return `${Math.max(1, Math.round(bytes / 1024))} KB`;
@@ -252,8 +253,8 @@ export function StorageDialog({
             <DialogDescription>
               {reason === "full" ? (
                 <Trans>
-                  Agents can't make new documents or videos until you free up space. Download anything
-                  you want to keep, then delete it here.
+                  Agents can't make new documents or videos until you free up space. Download
+                  anything you want to keep, then delete it here.
                 </Trans>
               ) : (
                 <Trans>
@@ -282,7 +283,7 @@ export function StorageDialog({
               <div className="space-y-2 rounded-xl bg-muted/50 p-4">
                 <div className="flex items-baseline justify-between gap-3 text-sm">
                   <span className="font-medium">
-                    <Trans>Storage used</Trans>
+                    <Trans>Overall storage</Trans>
                   </span>
                   <span className="tabular-nums text-muted-foreground">
                     {formatSize(data.usedBytes)} / {formatSize(data.limitBytes)}
@@ -291,7 +292,7 @@ export function StorageDialog({
                 <div
                   className="h-1.5 overflow-hidden rounded-full bg-border"
                   role="progressbar"
-                  aria-label={t`Storage used`}
+                  aria-label={t`Overall storage`}
                   aria-valuenow={Math.round(share * 100)}
                   aria-valuemin={0}
                   aria-valuemax={100}
@@ -301,15 +302,28 @@ export function StorageDialog({
                     style={{ width: `${share * 100}%` }}
                   />
                 </div>
+                <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-[13px] font-medium text-foreground/90">
+                  <span className="tabular-nums">
+                    <Trans>Agent cache: {formatSize(data.computerBytes)}</Trans>
+                  </span>
+                  <span aria-hidden="true" className="text-muted-foreground">
+                    ·
+                  </span>
+                  <span className="tabular-nums">
+                    <Trans>Chat files (cloud): {formatSize(data.chatBytes)}</Trans>
+                  </span>
+                </div>
                 <p className="text-[13px] text-muted-foreground">
                   <Trans>
-                    {formatSize(data.computerBytes)} on agent computers · {formatSize(data.chatBytes)}{" "}
-                    attached in chats.
+                    Agent cache holds temporary working files agents create while processing
+                    documents (scratch files clear automatically after 3 days). Uploaded and
+                    attached chat files stay in cloud storage and are re-downloaded automatically
+                    when an agent needs them.
                   </Trans>{" "}
                   <Plural
                     value={data.computerRetentionDays}
-                    one="Computer files nobody changes for # day are deleted unless pinned."
-                    other="Computer files nobody changes for # days are deleted unless pinned."
+                    one="Unpinned agent cache files nobody changes for # day are deleted."
+                    other="Unpinned agent cache files nobody changes for # days are deleted."
                   />{" "}
                   {data.chatRetentionDays === null ? null : (
                     <Plural
