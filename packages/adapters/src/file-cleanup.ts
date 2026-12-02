@@ -10,6 +10,7 @@ import {
   documentHomePath,
   formatBytes,
   isPinned,
+  itemRetentionDays,
   listStoredItems,
   localHomePath,
   MADE_VERSION_SQL,
@@ -244,8 +245,9 @@ export async function expiringFilesByPerson(deps: {
       if (!home) continue;
       for (const [botId, folder] of folders) {
         for (const item of await listStoredItems(home, folder)) {
-          if (isPinned(item.path, pins.get(botId) ?? [])) continue;
-          add(computer.userId, botId, item.size, item.modifiedMs + retentionDays * DAY_MS);
+          if (item.path.startsWith("work/") || isPinned(item.path, pins.get(botId) ?? [])) continue;
+          const days = itemRetentionDays(item.path, retentionDays);
+          add(computer.userId, botId, item.size, item.modifiedMs + days * DAY_MS);
         }
       }
     }

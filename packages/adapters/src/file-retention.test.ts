@@ -4,17 +4,21 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
+  ATTACHMENT_CACHE_DAYS,
   documentHomePath,
   expiredItems,
   isPinned,
   listStoredItems,
+  measureHomeBytes,
   openStoredFile,
   readStoredItem,
   removeStoredItem,
   runnerHomePath,
+  storedFileView,
   storedHomePaths,
   sweepConversationFolders,
   sweepHome,
+  WORK_RETENTION_DAYS,
 } from "./file-retention.js";
 import { LocalAgentHomeStore } from "./home.js";
 
@@ -239,5 +243,98 @@ describe("sweeping tool runner conversation folders", () => {
       now: Date.now(),
     });
     expect(recent.deletedItems).toBe(0);
+  });
+});
+
+describe("attachment cache, scratch work, and SharePoint/Outlook folders", () => {
+  it("lists sharepoint and outlook items individually and hides the attachments S3 cache", async () => {
+    await put(path.join(home, "bots/b1/attachments/art-1.pptx"), "cached-s3-file");
+    await put(path.join(home, "bots/b1/sharepoint/brief.pdf"), "sp");
+    await put(path.join(home, "bots/b1/outlook/memo.docx"), "ol");
+
+    const items = await listStoredItems(home, "bots/b1");
+    const paths = items.map((item) => item.path);
+    expect(paths).toContain("sharepoint/brief.pdf");
+    expect(paths).toContain("outlook/memo.docx");
+    expect(paths).not.toContain("attachments");
+    expect(paths).not.toContain("attachments/art-1.pptx");
+  });
+
+  it("excludes bots/*/attachments and solo attachments/ from quota bytes", async () => {
+    const before = await measureHomeBytes(home);
+    await put(path.join(home, "bots/b1/attachments/huge.pptx"), "x".repeat(4096));
+    expect(await measureHomeBytes(home)).toBe(before);
+
+    const solo = path.join(data, "homes", "solo-quota");
+    await put(path.join(solo, "outputs/report.docx"), "12345");
+    await put(path.join(solo, "attachments/cached.pdf"), "y".repeat(2048));
+    expect(await measureHomeBytes(solo)).toBe(5);
+  });
+
+  it("evicts stale attachment cache files after ATTACHMENT_CACHE_DAYS and refuses symlinked cache dirs", async () => {
+    await put(path.join(home, "bots/b1/attachments/cached.pptx"), "cached-bytes");
+
+    // Still fresh (within 2 days): kept.
+    const fresh = await sweepHome({
+      home,
+      scope: "team",
+      bots: new Map([["b1", []]]),
+      retentionDays: 30,
+      now: Date.now() + (ATTACHMENT_CACHE_DAYS - 1) * DAY,
+    });
+    expect(existsSync(path.join(home, "bots/b1/attachments/cached.pptx"))).toBe(true);
+    expect(fresh.deletedItems).toBe(0);
+
+    // Past 2 days (still before 3-day work / 30-day outputs): only attachment cache is evicted.
+    const swept = await sweepHome({
+      home,
+      scope: "team",
+      bots: new Map([["b1", []]]),
+      retentionDays: 30,
+      now: Date.now() + (ATTACHMENT_CACHE_DAYS + 0.5) * DAY,
+    });
+    expect(existsSync(path.join(home, "bots/b1/attachments/cached.pptx"))).toBe(false);
+    expect(existsSync(path.join(home, "bots/b1/work/spec.json"))).toBe(true);
+    expect(existsSync(path.join(home, "bots/b1/outputs/deck.pptx"))).toBe(true);
+    expect(swept.deletedItems).toBe(1);
+    expect(swept.freedBytes).toBe("cached-bytes".length);
+
+    // Symlinked attachments directory pointing at another user's home is never touched.
+    await rm(path.join(home, "bots/b1/attachments"), { recursive: true, force: true });
+    await symlink(path.join(other, "bots/b9/outputs"), path.join(home, "bots/b1/attachments"));
+    await sweepHome({
+      home,
+      scope: "team",
+      bots: new Map([["b1", []]]),
+      retentionDays: 30,
+      now: LATER,
+    });
+    expect(existsSync(path.join(other, "bots/b9/outputs/deck.pptx"))).toBe(true);
+  });
+
+  it("expires unpinned work/ scratch items after WORK_RETENTION_DAYS while keeping outputs and pinned work", async () => {
+    await put(path.join(home, "bots/b1/work/pinned.json"), "keep-me");
+    const items = await listStoredItems(home, "bots/b1");
+    const workItem = items.find((item) => item.path === "work/spec.json")!;
+    const outItem = items.find((item) => item.path === "outputs/deck.pptx")!;
+
+    const workView = storedFileView(workItem, [], 30);
+    const outView = storedFileView(outItem, [], 30);
+    expect(Date.parse(workView.deletesAt!)).toBeLessThan(Date.parse(outView.deletesAt!));
+
+    const afterWorkTtl = Date.now() + (WORK_RETENTION_DAYS + 0.5) * DAY;
+    const expired = expiredItems(items, ["work/pinned.json"], 30, afterWorkTtl).map((i) => i.path);
+    expect(expired).toEqual(["work/spec.json"]);
+
+    await sweepHome({
+      home,
+      scope: "team",
+      bots: new Map([["b1", ["work/pinned.json"]]]),
+      retentionDays: 30,
+      now: afterWorkTtl,
+    });
+    expect(existsSync(path.join(home, "bots/b1/work/spec.json"))).toBe(false);
+    expect(existsSync(path.join(home, "bots/b1/work/pinned.json"))).toBe(true);
+    expect(existsSync(path.join(home, "bots/b1/outputs/deck.pptx"))).toBe(true);
   });
 });

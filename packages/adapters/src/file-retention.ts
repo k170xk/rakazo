@@ -12,7 +12,13 @@ import { fileHandlePath } from "./file-handle-path.js";
 import { isContained, resolveAgentHomePath } from "./home.js";
 
 /** Folders whose children are listed and cleaned one by one instead of as a single item. */
-export const OUTPUT_FOLDERS: readonly string[] = ["outputs", "work"];
+export const OUTPUT_FOLDERS: readonly string[] = ["outputs", "work", "sharepoint", "outlook"];
+/** Server-managed cache of S3 chat artifacts materialized for tool runners; re-fetched on demand. */
+const ATTACHMENT_CACHE_FOLDER = "attachments";
+/** Days cached chat attachment copies stay on local runner disk before automatic eviction. */
+export const ATTACHMENT_CACHE_DAYS = 2;
+/** Days unpinned intermediate scratch items under `work/` stay on disk before automatic eviction. */
+export const WORK_RETENTION_DAYS = 3;
 const CONVERSATIONS = "conversations";
 const DAY_MS = 86_400_000;
 const MAX_ITEMS = 2000;
@@ -20,6 +26,12 @@ const MAX_ITEMS = 2000;
 const MEASURE_FRESH_MS = 10 * 60_000;
 /** Below this share of free disk, nobody's bot starts new OCSC work. */
 const MIN_FREE_DISK_SHARE = 0.05;
+
+/** Effective retention for one listed item: scratch `work/` items expire sooner unless pinned. */
+export function itemRetentionDays(itemPath: string, retentionDays: number) {
+  if (itemPath.startsWith("work/")) return Math.min(retentionDays, WORK_RETENTION_DAYS);
+  return retentionDays;
+}
 
 export interface StoredItem {
   path: string;
@@ -60,6 +72,41 @@ export async function measureTree(full: string): Promise<Tree> {
     }
   }
   return tree;
+}
+
+function isAttachmentCacheDir(rel: readonly string[]) {
+  return (
+    (rel.length === 1 && rel[0] === ATTACHMENT_CACHE_FOLDER) ||
+    (rel.length === 3 && rel[0] === "bots" && rel[2] === ATTACHMENT_CACHE_FOLDER)
+  );
+}
+
+/**
+ * Size of a computer home that counts toward a person's quota: everything on disk except the
+ * server-managed `attachments/` S3 cache folders, which are auto-evicted and re-fetched on demand.
+ */
+export async function measureHomeBytes(home: string): Promise<number> {
+  const info = await lstat(home).catch(() => null);
+  if (!info?.isDirectory()) return info?.isFile() ? info.size : 0;
+  let size = 0;
+  const pending: Array<{ dir: string; rel: readonly string[] }> = [{ dir: home, rel: [] }];
+  while (pending.length > 0) {
+    const { dir, rel } = pending.pop()!;
+    const entries = await readdir(dir, { withFileTypes: true }).catch(() => []);
+    for (const entry of entries) {
+      const child = path.join(dir, entry.name);
+      const stat = await lstat(child).catch(() => null);
+      if (!stat) continue;
+      if (stat.isDirectory()) {
+        const nextRel = [...rel, entry.name];
+        if (isAttachmentCacheDir(nextRel)) continue;
+        pending.push({ dir: child, rel: nextRel });
+      } else if (stat.isFile()) {
+        size += stat.size;
+      }
+    }
+  }
+  return size;
 }
 
 /** ctime too, since unzip and copies can set an old mtime on a file made just now. */
@@ -164,7 +211,12 @@ export async function listStoredItems(home: string, botFolder: string): Promise<
       });
     };
     for (const entry of await readdir(root, { withFileTypes: true }).catch(() => [])) {
-      if (!visible(entry.name) || found.length >= MAX_ITEMS) continue;
+      if (
+        !visible(entry.name) ||
+        entry.name === ATTACHMENT_CACHE_FOLDER ||
+        found.length >= MAX_ITEMS
+      )
+        continue;
       if (entry.isDirectory() && OUTPUT_FOLDERS.includes(entry.name)) {
         await withPinned(home, path.posix.join(botFolder, entry.name), async (inner) => {
           for (const child of await readdir(inner, { withFileTypes: true }).catch(() => [])) {
@@ -195,8 +247,11 @@ export function expiredItems(
   retentionDays: number,
   now: number,
 ) {
-  const cutoff = now - retentionDays * DAY_MS;
-  return items.filter((item) => item.modifiedMs < cutoff && !isPinned(item.path, pins));
+  return items.filter((item) => {
+    if (isPinned(item.path, pins)) return false;
+    const cutoff = now - itemRetentionDays(item.path, retentionDays) * DAY_MS;
+    return item.modifiedMs < cutoff;
+  });
 }
 
 function storedItemSegments(itemPath: string) {
@@ -293,6 +348,7 @@ export function storedFileView(
   retentionDays: number,
 ): StoredFile {
   const pinned = isPinned(item.path, pins);
+  const effectiveDays = itemRetentionDays(item.path, retentionDays);
   return {
     path: item.path,
     kind: item.kind,
@@ -300,7 +356,7 @@ export function storedFileView(
     files: item.files,
     modifiedAt: new Date(item.modifiedMs).toISOString(),
     pinned,
-    deletesAt: pinned ? null : new Date(item.modifiedMs + retentionDays * DAY_MS).toISOString(),
+    deletesAt: pinned ? null : new Date(item.modifiedMs + effectiveDays * DAY_MS).toISOString(),
   };
 }
 
@@ -367,9 +423,40 @@ export interface HomeSweep {
   homeBytes: number;
 }
 
+/** Evicts stale cached copies in `attachments/`; authoritative copies stay in `artifacts` (S3). */
+async function sweepAttachmentCache(
+  home: string,
+  botFolder: string,
+  cacheDays: number,
+  now: number,
+) {
+  const relative = botFolder
+    ? path.posix.join(botFolder, ATTACHMENT_CACHE_FOLDER)
+    : ATTACHMENT_CACHE_FOLDER;
+  const cutoff = now - cacheDays * DAY_MS;
+  const result = { deletedItems: 0, freedBytes: 0 };
+  const stale =
+    (await withPinned(home, relative, async (dir) => {
+      const found: { name: string; size: number }[] = [];
+      for (const entry of await readdir(dir, { withFileTypes: true }).catch(() => [])) {
+        if (!visible(entry.name)) continue;
+        const tree = await measureTree(path.join(dir, entry.name));
+        if (tree.newestMs < cutoff) found.push({ name: entry.name, size: tree.size });
+      }
+      return found;
+    })) ?? [];
+  for (const item of stale) {
+    await removeEntry(home, relative, item.name);
+    result.deletedItems += 1;
+    result.freedBytes += item.size;
+  }
+  return result;
+}
+
 /**
- * Deletes every unpinned item older than the retention in each bot folder, and colleague
- * conversation folders nobody touched for as long, then measures the whole home.
+ * Deletes every unpinned item older than the retention in each bot folder, stale cached
+ * attachments, and colleague conversation folders nobody touched for as long, then measures the
+ * home's quota size.
  */
 export async function sweepHome(input: {
   home: string;
@@ -389,6 +476,7 @@ export async function sweepHome(input: {
     input.scope === "team"
       ? await teamBotFolders(input.home, input.bots)
       : [...input.bots.values()].slice(0, 1).map((pins) => ["", pins]);
+  const cacheDays = Math.min(input.retentionDays, ATTACHMENT_CACHE_DAYS);
   for (const [folder, pins] of folders) {
     const items = await listStoredItems(input.home, folder);
     for (const item of expiredItems(items, pins, input.retentionDays, input.now)) {
@@ -396,6 +484,9 @@ export async function sweepHome(input: {
       result.deletedItems += 1;
       result.freedBytes += item.size;
     }
+    const cached = await sweepAttachmentCache(input.home, folder, cacheDays, input.now);
+    result.deletedItems += cached.deletedItems;
+    result.freedBytes += cached.freedBytes;
   }
   const cutoff = input.now - input.retentionDays * DAY_MS;
   if (input.conversationsTo) await moveConversationsOut(input.home, input.conversationsTo);
@@ -414,7 +505,7 @@ export async function sweepHome(input: {
     result.deletedItems += 1;
     result.freedBytes += folder.size;
   }
-  result.homeBytes = (await measureTree(input.home)).size;
+  result.homeBytes = await measureHomeBytes(input.home);
   return result;
 }
 
@@ -600,7 +691,7 @@ export async function personStorageBytes(
 ) {
   if (current && (!current.measuredAt || now - current.measuredAt.getTime() > MEASURE_FRESH_MS)) {
     let bytes = 0;
-    for (const home of current.homes) bytes += (await measureTree(home)).size;
+    for (const home of current.homes) bytes += await measureHomeBytes(home);
     await recordHomeBytes(prisma, current.computerId, bytes, now);
   }
   const rows = await runAsSystem("read computer home sizes", () =>
