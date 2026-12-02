@@ -33,9 +33,13 @@ export function CompanyAssistantModelsSection({
   });
   const [busy, setBusy] = useState<string | null>(null);
   const company = state.model;
+  const connectedProviders = new Set<string>([
+    ...(company ? [company.provider] : []),
+    ...(state.providerKeys ?? []).map((item) => item.provider),
+  ]);
   const models = (catalog.data ?? []).filter(
     (entry: ModelCatalogEntry) =>
-      entry.provider === company?.provider && entry.auth !== "oauth" && !entry.placeholder,
+      connectedProviders.has(entry.provider) && entry.auth !== "oauth" && !entry.placeholder,
   );
 
   async function save(assistantId: string, chosen: CompanyAssistantModel | null) {
@@ -61,13 +65,13 @@ export function CompanyAssistantModelsSection({
         </h2>
         <p className="mt-1 text-sm text-muted-foreground">
           <Trans>
-            Agents people start from one of these assistants run on the model chosen here, using the
-            company key. Blank agents, and assistants left on the company model, use the company model
-            above.
+            Agents people start from one of these assistants run on the model chosen here, using a
+            company provider key. Blank agents, and assistants left on the company model, use the
+            company model above.
           </Trans>
         </p>
       </div>
-      {!company ? (
+      {connectedProviders.size === 0 ? (
         <p className="text-sm text-muted-foreground">
           <Trans>Save a company model first; assistant models run on its key.</Trans>
         </p>
@@ -81,50 +85,81 @@ export function CompanyAssistantModelsSection({
         </p>
       ) : (
         <ul className="divide-y divide-border rounded-xl border border-border">
-          {assistants.data.map((assistant) => (
-            <AssistantModelRow
-              key={assistant.id}
-              assistant={assistant}
-              chosen={
-                state.assistantModels[assistant.id]?.provider === company.provider
-                  ? (state.assistantModels[assistant.id] ?? null)
-                  : null
-              }
-              provider={company.provider}
-              companyModelId={company.modelId}
-              models={models}
-              busy={busy === assistant.id}
-              onSave={(chosen) => void save(assistant.id, chosen)}
-            />
-          ))}
+          {assistants.data.map((assistant) => {
+            const stored = state.assistantModels[assistant.id];
+            return (
+              <AssistantModelRow
+                key={assistant.id}
+                assistant={assistant}
+                chosen={stored && connectedProviders.has(stored.provider) ? stored : null}
+                companyProvider={company?.provider ?? null}
+                companyModelId={company?.modelId ?? null}
+                multiProvider={connectedProviders.size > 1}
+                models={models}
+                busy={busy === assistant.id}
+                onSave={(chosen) => void save(assistant.id, chosen)}
+              />
+            );
+          })}
         </ul>
       )}
     </section>
   );
 }
 
+const assistantOptionValue = (provider: string, modelId: string) => `${provider}\0${modelId}`;
+
+function parseAssistantOptionValue(value: string): { provider: string; modelId: string } | null {
+  if (!value) return null;
+  const split = value.indexOf("\0");
+  if (split < 1) return null;
+  return { provider: value.slice(0, split), modelId: value.slice(split + 1) };
+}
+
 function AssistantModelRow({
   assistant,
   chosen,
-  provider,
+  companyProvider,
   companyModelId,
+  multiProvider,
   models,
   busy,
   onSave,
 }: {
   assistant: EvolveAssistant;
   chosen: CompanyAssistantModel | null;
-  provider: string;
-  companyModelId: string;
+  companyProvider: string | null;
+  companyModelId: string | null;
+  multiProvider: boolean;
   models: ModelCatalogEntry[];
   busy: boolean;
   onSave: (chosen: CompanyAssistantModel | null) => void;
 }) {
   const { t } = useLingui();
   const thinkingLevels = (
-    models.find((entry) => entry.id === chosen?.modelId)?.thinkingLevels ?? []
+    models.find((entry) => entry.provider === chosen?.provider && entry.id === chosen?.modelId)
+      ?.thinkingLevels ?? []
   ).filter((level) => level !== "off");
-  const companyLabel = models.find((entry) => entry.id === companyModelId)?.label ?? companyModelId;
+  const companyLabel =
+    models.find((entry) => entry.provider === companyProvider && entry.id === companyModelId)
+      ?.label ??
+    companyModelId ??
+    t`default`;
+  const selectedValue = chosen ? assistantOptionValue(chosen.provider, chosen.modelId) : "";
+  const selectable = models.filter(
+    (entry) =>
+      !(entry.provider === companyProvider && entry.id === companyModelId) ||
+      (entry.provider === chosen?.provider && entry.id === chosen?.modelId),
+  );
+  const grouped = new Map<string, { name: string; entries: ModelCatalogEntry[] }>();
+  for (const entry of selectable) {
+    const group = grouped.get(entry.provider) ?? {
+      name: entry.providerName ?? entry.provider,
+      entries: [],
+    };
+    group.entries.push(entry);
+    grouped.set(entry.provider, group);
+  }
 
   return (
     <li className="space-y-2 px-4 py-3">
@@ -143,27 +178,42 @@ function AssistantModelRow({
       </div>
       <div className="flex flex-wrap gap-2">
         <NativeSelect
-          className="w-72 max-w-full"
+          className="w-80 max-w-full"
           aria-label={t`Model for ${assistant.name}`}
           data-testid={`assistant-model-${assistant.id}`}
-          value={chosen?.modelId ?? ""}
+          value={selectedValue}
           disabled={busy || !models.length}
-          onChange={(event) =>
+          onChange={(event) => {
+            const parsed = parseAssistantOptionValue(event.target.value);
             onSave(
-              event.target.value
-                ? { provider, modelId: event.target.value, thinkingLevel: null }
+              parsed
+                ? { provider: parsed.provider, modelId: parsed.modelId, thinkingLevel: null }
                 : null,
-            )
-          }
+            );
+          }}
         >
           <NativeSelectOption value="">{t`Company model (${companyLabel})`}</NativeSelectOption>
-          {models
-            .filter((entry) => entry.id !== companyModelId || entry.id === chosen?.modelId)
-            .map((entry) => (
-              <NativeSelectOption key={entry.id} value={entry.id}>
-                {entry.label}
-              </NativeSelectOption>
-            ))}
+          {multiProvider
+            ? [...grouped.entries()].map(([providerId, group]) => (
+                <optgroup key={providerId} label={group.name}>
+                  {group.entries.map((entry) => (
+                    <NativeSelectOption
+                      key={assistantOptionValue(entry.provider, entry.id)}
+                      value={assistantOptionValue(entry.provider, entry.id)}
+                    >
+                      {entry.label}
+                    </NativeSelectOption>
+                  ))}
+                </optgroup>
+              ))
+            : selectable.map((entry) => (
+                <NativeSelectOption
+                  key={assistantOptionValue(entry.provider, entry.id)}
+                  value={assistantOptionValue(entry.provider, entry.id)}
+                >
+                  {entry.label}
+                </NativeSelectOption>
+              ))}
         </NativeSelect>
         {chosen && thinkingLevels.length ? (
           <NativeSelect

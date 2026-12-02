@@ -49,6 +49,25 @@ import {
   sendAnnouncement,
   withdrawAnnouncement,
 } from "../announcements.js";
+import type { BillingService } from "../billing.js";
+import {
+  checkCompanyTools,
+  clearCompanyModel,
+  companyAdminState,
+  listCompanyVault,
+  putCompanyVaultItem,
+  removeCompanyProviderKey,
+  removeCompanyVault,
+  requestFileCleanup,
+  setCompanyFeatures,
+  setCompanyModel,
+  setCompanyProviderKey,
+  setCompanyThinkingLevel,
+  setCompanyTools,
+  setComputerAccess,
+  setStorageLimit,
+  shareCompanyVoice,
+} from "../company-admin.js";
 import {
   createCompanySkill,
   createDefaultAgent,
@@ -64,23 +83,6 @@ import {
   updateDefaultAgent,
   uploadVectorStoreFile,
 } from "../company-default-agents.js";
-import type { BillingService } from "../billing.js";
-import {
-  checkCompanyTools,
-  clearCompanyModel,
-  companyAdminState,
-  listCompanyVault,
-  putCompanyVaultItem,
-  removeCompanyVault,
-  requestFileCleanup,
-  setCompanyFeatures,
-  setCompanyModel,
-  setCompanyThinkingLevel,
-  setCompanyTools,
-  setComputerAccess,
-  setStorageLimit,
-  shareCompanyVoice,
-} from "../company-admin.js";
 import {
   listLibraryDocuments,
   setDefaultLibraryTemplate,
@@ -206,6 +208,12 @@ export function accountRoutes(ctx: RouterContext) {
       ),
       clearModel: authed.companyAdmin.clearModel.handler(({ context }) =>
         clearCompanyModel(deps, context.actor),
+      ),
+      setProviderKey: authed.companyAdmin.setProviderKey.handler(({ context, input }) =>
+        setCompanyProviderKey(deps, context.actor, input),
+      ),
+      removeProviderKey: authed.companyAdmin.removeProviderKey.handler(({ context, input }) =>
+        removeCompanyProviderKey(deps, context.actor, input.provider),
       ),
       setThinkingLevel: authed.companyAdmin.setThinkingLevel.handler(({ context, input }) =>
         setCompanyThinkingLevel(deps, context.actor, input.thinkingLevel),
@@ -575,7 +583,9 @@ export function accountRoutes(ctx: RouterContext) {
           while (!context.signal?.aborted) {
             pendingAlert ??= alerts.next().then((alert) => ({ alert }));
             if (announcements) {
-              pendingAnnouncement ??= announcements.next().then((announcement) => ({ announcement }));
+              pendingAnnouncement ??= announcements
+                .next()
+                .then((announcement) => ({ announcement }));
             }
             let timer: ReturnType<typeof setTimeout> | undefined;
             const next = await Promise.race([

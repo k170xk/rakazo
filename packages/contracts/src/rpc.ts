@@ -12,12 +12,12 @@ import {
 } from "./agent-import.js";
 import { AgentImportSetupStateInput, AgentImportSetupStateSchema } from "./agent-import-setup.js";
 import { AiConsentQuerySchema, AiConsentStatusSchema } from "./ai-consent.js";
+import { AnalyticsScreenInput } from "./analytics.js";
 import {
   AdminAnnouncementSchema,
   AnnouncementInputSchema,
   AnnouncementSchema,
 } from "./announcements.js";
-import { AnalyticsScreenInput } from "./analytics.js";
 import {
   AppAssetSchema,
   AppBuildProblemSchema,
@@ -119,6 +119,7 @@ import {
   CompanyAppSchema,
   CompanyFeaturesSchema,
   CompanyModelInputSchema,
+  CompanyProviderKeyInputSchema,
   CompanySkillCreateInputSchema,
   CompanySkillSchema,
   CompanySkillUpdateInputSchema,
@@ -504,6 +505,10 @@ export const appContract = {
     get: oc.output(CompanyAdminStateSchema),
     setModel: oc.input(CompanyModelInputSchema).output(CompanyAdminStateSchema),
     clearModel: oc.output(CompanyAdminStateSchema),
+    setProviderKey: oc.input(CompanyProviderKeyInputSchema).output(CompanyAdminStateSchema),
+    removeProviderKey: oc
+      .input(z.object({ provider: z.string().trim().min(1).max(80) }))
+      .output(CompanyAdminStateSchema),
     setThinkingLevel: oc
       .input(z.object({ thinkingLevel: ThinkingLevelSchema.nullable() }))
       .output(CompanyAdminStateSchema),
@@ -542,7 +547,9 @@ export const appContract = {
       /** Saves it and shows it at once to everyone with the app open. */
       send: oc.input(AnnouncementInputSchema).output(AdminAnnouncementSchema),
       /** Stops showing it to people who have not dismissed it yet. */
-      withdraw: oc.input(z.object({ id: z.string().min(1) })).output(z.object({ ok: z.literal(true) })),
+      withdraw: oc
+        .input(z.object({ id: z.string().min(1) }))
+        .output(z.object({ ok: z.literal(true) })),
     },
     /** Model spending per person across every space. */
     spending: oc
@@ -841,19 +848,17 @@ export const appContract = {
     /** Evolve chat assistants this person may start a bot from; empty when Evolve is not linked. */
     evolveAssistants: oc.output(z.array(EvolveAssistantSchema)),
     /** Provision or reuse a dedicated per-user agent for an Evolve legal contract, syncing files & Clause Library. */
-    openEvolveContract: oc
-      .input(z.object({ contractId: z.string().uuid() }))
-      .output(
-        z.object({
-          botId: Id,
-          created: z.boolean(),
-          contractTitle: z.string(),
-          primaryDocArtifactId: Id.nullable(),
-          primaryDocFormat: DocumentFormatSchema.nullable(),
-          syncedFilesCount: z.number().int().min(0),
-          clauseCount: z.number().int().min(0),
-        }),
-      ),
+    openEvolveContract: oc.input(z.object({ contractId: z.string().uuid() })).output(
+      z.object({
+        botId: Id,
+        created: z.boolean(),
+        contractTitle: z.string(),
+        primaryDocArtifactId: Id.nullable(),
+        primaryDocFormat: DocumentFormatSchema.nullable(),
+        syncedFilesCount: z.number().int().min(0),
+        clauseCount: z.number().int().min(0),
+      }),
+    ),
     importPreview: oc.input(AgentImportPreviewInput).output(AgentImportPlanSchema),
     importCreate: oc.input(AgentImportCreateInput).output(BotSchema),
     importSetupState: oc.input(AgentImportSetupStateInput).output(AgentImportSetupStateSchema),
@@ -1201,9 +1206,7 @@ export const appContract = {
       .input(threadTarget.and(z.object({ messageId: Id.optional() })))
       .output(z.object({ ok: z.literal(true) })),
     /** Lists the main conversation and any additional conversations belonging to an agent. */
-    listChats: oc
-      .input(botId)
-      .output(z.object({ chats: z.array(BotChatSummarySchema) })),
+    listChats: oc.input(botId).output(z.object({ chats: z.array(BotChatSummarySchema) })),
     /** Creates a new blank conversation under an agent (inherits all agent rules & routines). */
     createChat: oc
       .input(
@@ -2338,7 +2341,9 @@ export const appContract = {
   /** Company updates from admins that the signed-in person has not dismissed yet. */
   announcements: {
     pending: oc.output(z.object({ announcements: z.array(AnnouncementSchema) })),
-    dismiss: oc.input(z.object({ id: z.string().min(1) })).output(z.object({ ok: z.literal(true) })),
+    dismiss: oc
+      .input(z.object({ id: z.string().min(1) }))
+      .output(z.object({ ok: z.literal(true) })),
   },
   notifications: {
     /**

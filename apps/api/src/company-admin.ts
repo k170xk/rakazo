@@ -6,6 +6,8 @@ import {
   companyFeatureOpenTo,
   companyFeatures,
   companyModel,
+  companyProviderKey,
+  companyProviderSecretRecord,
   companyToolsWithDefaults,
   effectiveComputerAccess,
   listCompanyVaultItems,
@@ -17,6 +19,7 @@ import {
   resolveEnvironmentDeploymentModel,
   serverDisk,
   storeCompanyVaultItem,
+  storedCompanyProviderKeysFrom,
   verifyCatalogProviderApiKey,
   videoRenderLoad,
   videoRenderSlots,
@@ -30,6 +33,7 @@ import type {
   CompanyFeatureId,
   CompanyFeatures,
   CompanyModelInput,
+  CompanyProviderKeyInput,
   CompanyTools,
   CompanyToolsState,
   CompanyVaultPutInput,
@@ -80,8 +84,7 @@ const FEATURE_OFF: Record<CompanyFeatureId, string> = {
   webImages: "Your administrator sets whether web images load automatically.",
   accountData: "Exporting, importing and deleting accounts is turned off for your company.",
   personalVault: "Personal vaults are turned off for your company.",
-  staffSkills:
-    "Writing skills and adding them from GitHub is turned off for your company.",
+  staffSkills: "Writing skills and adding them from GitHub is turned off for your company.",
   chatFileSearch: "Searching chat files is turned off for your company.",
   outlookSend: "Outlook email drafts are not turned on for you.",
   outlookFiling: "Outlook email filing is not turned on for you.",
@@ -146,6 +149,7 @@ function readSettings(deps: Pick<RouterDeps, "prisma">) {
         defaultModelProvider: true,
         defaultModelId: true,
         deploymentModelCredentialCipher: true,
+        companyProviderKeys: true,
         companyModelUpdatedAt: true,
         companyThinkingLevel: true,
         fileCleanupLastRunAt: true,
@@ -174,19 +178,34 @@ export async function companyAdminState(
       ? { provider: row.defaultModelProvider, modelId: row.defaultModelId }
       : null;
   const live = companyModel();
-  const providerName =
-    saved && listPiCatalog().find((entry) => entry.provider === saved.provider)?.providerName;
+  const catalog = listPiCatalog();
+  const providerNameFor = (provider: string) =>
+    catalog.find((entry) => entry.provider === provider)?.providerName ?? null;
+  const providerName = saved ? providerNameFor(saved.provider) : null;
+  const storedProviderKeys = storedCompanyProviderKeysFrom(row?.companyProviderKeys);
+  const providerKeys = Object.entries(storedProviderKeys)
+    .map(([provider, entry]) => {
+      const liveExtraKey = companyProviderKey(provider);
+      return {
+        provider,
+        providerName: providerNameFor(provider),
+        keyHint: entry.keyHint ?? (liveExtraKey ? liveExtraKey.slice(-4) : null),
+        updatedAt: entry.updatedAt ?? (row?.updatedAt ?? new Date()).toISOString(),
+      };
+    })
+    .sort((a, b) => (a.providerName ?? a.provider).localeCompare(b.providerName ?? b.provider));
   const environment = resolveEnvironmentDeploymentModel();
   const resolvedTools = companyToolsWithDefaults(row?.companyTools);
   return {
     model: saved
       ? {
           ...saved,
-          providerName: providerName ?? null,
+          providerName,
           keyHint: live?.provider === saved.provider ? live.key.slice(-4) : null,
           updatedAt: (row?.companyModelUpdatedAt ?? row?.updatedAt ?? new Date()).toISOString(),
         }
       : null,
+    providerKeys,
     thinkingLevel: ThinkingLevelSchema.safeParse(row?.companyThinkingLevel).data ?? null,
     assistantModels: resolvedTools.assistantModels ?? {},
     companySkills: resolvedTools.companySkills ?? [],
@@ -523,6 +542,101 @@ export async function clearCompanyModel(
       .catch(() => undefined);
   }
   getLogger().info("company_admin.model_cleared", { by: actor.userId });
+  await refreshCompanyPolicy(deps.prisma, deps.secrets);
+  return companyAdminState(deps, actor);
+}
+
+/** Saves or replaces an additional company-wide provider API key (e.g. OpenRouter, Anthropic, Azure). */
+export async function setCompanyProviderKey(
+  deps: CompanyAdminDeps,
+  actor: Actor,
+  input: CompanyProviderKeyInput,
+): Promise<CompanyAdminState> {
+  await requireAdmin(deps, actor.userId);
+  const provider = canonicalPiProviderId(input.provider);
+  const entry = listPiCatalog().find(
+    (candidate) =>
+      candidate.provider === provider && candidate.auth !== "oauth" && !candidate.placeholder,
+  );
+  if (!entry) {
+    throw new ORPCError("BAD_REQUEST", {
+      message: "Choose a provider that accepts an API key.",
+    });
+  }
+  const apiKey = input.apiKey.trim();
+  try {
+    await verifyCatalogProviderApiKey(
+      { provider, apiKey },
+      deps.modelConnectionFetch,
+      AbortSignal.timeout(20_000),
+    );
+  } catch {
+    throw new ORPCError("BAD_REQUEST", {
+      message: `${entry.providerName} did not accept this key.`,
+    });
+  }
+  const recordId = companyProviderSecretRecord(provider);
+  const stored = await deps.secrets.put(
+    apiKey,
+    {
+      operationId: "company-admin.provider-key",
+      traceId: "company-admin.provider-key",
+      spaceId: actor.spaceId,
+      userId: actor.userId,
+      signal: AbortSignal.timeout(20_000),
+    },
+    { recordId },
+  );
+  const row = await readSettings(deps);
+  const existing = storedCompanyProviderKeysFrom(row?.companyProviderKeys);
+  const previousCiphertext = existing[provider]?.ciphertext;
+  const next = {
+    ...existing,
+    [provider]: {
+      ciphertext: stored.ciphertext,
+      keyHint: apiKey.slice(-4),
+      updatedAt: new Date().toISOString(),
+    },
+  };
+  await runAsSystem("save an additional company provider key", () =>
+    deps.prisma.deploymentSettings.upsert({
+      where: { id: "default" },
+      create: { id: "default", companyProviderKeys: next as Prisma.InputJsonObject },
+      update: { companyProviderKeys: next as Prisma.InputJsonObject },
+    }),
+  );
+  if (previousCiphertext && previousCiphertext !== stored.ciphertext) {
+    await deps.secrets.delete(previousCiphertext, recordId).catch(() => undefined);
+  }
+  getLogger().info("company_admin.provider_key_saved", { provider, by: actor.userId });
+  await refreshCompanyPolicy(deps.prisma, deps.secrets);
+  return companyAdminState(deps, actor);
+}
+
+/** Removes an additional company-wide provider API key. */
+export async function removeCompanyProviderKey(
+  deps: CompanyAdminDeps,
+  actor: Actor,
+  rawProvider: string,
+): Promise<CompanyAdminState> {
+  await requireAdmin(deps, actor.userId);
+  const provider = canonicalPiProviderId(rawProvider);
+  const row = await readSettings(deps);
+  const existing = storedCompanyProviderKeysFrom(row?.companyProviderKeys);
+  const removed = existing[provider];
+  if (!removed) return companyAdminState(deps, actor);
+  const next = { ...existing };
+  delete next[provider];
+  await runAsSystem("remove an additional company provider key", () =>
+    deps.prisma.deploymentSettings.updateMany({
+      where: { id: "default" },
+      data: { companyProviderKeys: next as Prisma.InputJsonObject },
+    }),
+  );
+  await deps.secrets
+    .delete(removed.ciphertext, companyProviderSecretRecord(provider))
+    .catch(() => undefined);
+  getLogger().info("company_admin.provider_key_removed", { provider, by: actor.userId });
   await refreshCompanyPolicy(deps.prisma, deps.secrets);
   return companyAdminState(deps, actor);
 }

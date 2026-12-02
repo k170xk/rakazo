@@ -38,6 +38,7 @@ import { CompanyToolsSection } from "./AdminCompanyTools";
 function baseState(): CompanyAdminState {
   return {
     model: null,
+    providerKeys: [],
     thinkingLevel: null,
     assistantModels: {},
     companySkills: [],

@@ -5,6 +5,7 @@ import {
   CHATGPT_OAUTH_PROVIDER,
   CodexCatalogCache,
   codexLiveCatalogsForSpace,
+  companyProviderIds,
   connectedModelSeesImages,
   connectionServesModel,
   createFaviconResolver,
@@ -196,19 +197,27 @@ export function createRouterContext(deps: RouterDeps) {
       )
     )
       selected = await savedCatalogSelections(deps.prisma, actor.userId);
-    return offeredCatalog(merged, selected).map((entry) =>
-      entry.provider === auth.managedProvider
-        ? {
-            ...entry,
-            managed: true,
-            billing:
-              auth.secretIdByModel[entry.provider]?.[entry.id] ||
-              auth.secretIdByProvider[entry.provider]
-                ? entry.billing
-                : "Uses OCSC Intelligence credits",
-          }
-        : entry,
-    );
+    const companyProviders = new Set(companyProviderIds());
+    return offeredCatalog(merged, selected).map((entry) => {
+      const hostedManaged = entry.provider === auth.managedProvider;
+      const companyManaged =
+        !entry.placeholder &&
+        entry.auth !== "oauth" &&
+        companyProviders.has(canonicalPiProviderId(entry.provider));
+      if (!hostedManaged && !companyManaged) return entry;
+      const hasOwn = Boolean(
+        auth.secretIdByModel[entry.provider]?.[entry.id] || auth.secretIdByProvider[entry.provider],
+      );
+      return {
+        ...entry,
+        managed: true,
+        billing: hasOwn
+          ? entry.billing
+          : hostedManaged
+            ? "Uses OCSC Intelligence credits"
+            : "Uses company key",
+      };
+    });
   };
 
   // Shown where a member chose no model, so the list names what actually runs.

@@ -799,4 +799,51 @@ describe("BotSettings cached data", () => {
     expect(patch).toMatchObject({ description: "Invoices", computerMode: "dedicated" });
     expect(patch).not.toHaveProperty("name");
   });
+
+  it("offers allowed company-key models even when the user has no personal credentials", async () => {
+    vi.mocked(rpc.me).mockResolvedValueOnce({
+      features: { memberModels: true },
+      allowedModels: ["openai/gpt-6.2-astra", "openrouter/anthropic/claude-opus-4.6"],
+      defaultProvider: "openai",
+      defaultModel: "gpt-6-luna",
+    } as Awaited<ReturnType<typeof rpc.me>>);
+    vi.mocked(rpc.models.credentials).mockResolvedValueOnce([]);
+    vi.mocked(rpc.models.list).mockResolvedValueOnce([
+      {
+        provider: "openai",
+        providerName: "OpenAI",
+        id: "gpt-6.2-astra",
+        label: "GPT-6.2 Astra",
+        billing: "Uses company key",
+        managed: true,
+      },
+      {
+        provider: "openai",
+        providerName: "OpenAI",
+        id: "gpt-6-luna",
+        label: "GPT-6 Luna",
+        billing: "Uses company key",
+        managed: true,
+      },
+      {
+        provider: "openrouter",
+        providerName: "OpenRouter",
+        id: "anthropic/claude-opus-4.6",
+        label: "Anthropic: Claude Opus 4.6",
+        billing: "Uses company key",
+        managed: true,
+      },
+      {
+        provider: "anthropic",
+        providerName: "Anthropic",
+        id: "claude-sonnet-5",
+        label: "Claude Sonnet 5",
+        billing: "api",
+      },
+    ] as Awaited<ReturnType<typeof rpc.models.list>>);
+    await render("Billing");
+    const select = container.querySelector<HTMLSelectElement>('select[id$="-model"]')!;
+    const values = [...select.options].map((option) => option.value);
+    expect(values).toEqual(["", "openai::gpt-6.2-astra", "openrouter::anthropic/claude-opus-4.6"]);
+  });
 });

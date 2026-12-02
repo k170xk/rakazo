@@ -7,7 +7,12 @@ import type {
   RoutineWatch,
   RoutineWatchInput,
 } from "@rakazo/contracts";
-import { ROUTINE_WATCH_DEFAULT_MINUTES, ROUTINE_WATCH_MIN_MINUTES } from "@rakazo/contracts";
+import {
+  allowedModelKey,
+  canonicalPiProviderId,
+  ROUTINE_WATCH_DEFAULT_MINUTES,
+  ROUTINE_WATCH_MIN_MINUTES,
+} from "@rakazo/contracts";
 import type { CronFreq, CronLabels, CronPreset } from "@rakazo/core";
 import {
   credentialForModel,
@@ -297,11 +302,7 @@ export function RoutineList({
           size="icon-sm"
           data-testid="routine-create-button"
           aria-label={t`Create Routine`}
-          title={
-            capped
-              ? t`Routine limit reached`
-              : t`Create Routine`
-          }
+          title={capped ? t`Routine limit reached` : t`Create Routine`}
           onClick={() => {
             if (capped) {
               onLimitReached?.();
@@ -447,7 +448,7 @@ export function RoutineEditor({
   // Files and commands are checked on the computer, which only Full access reaches.
   const computerWatches = (me?.computerAccess ?? "full") === "full";
   // Staff keep the assistant's model. An admin can pin another from Advanced.
-  const canChooseModel = me?.isAdmin === true;
+  const canChooseModel = me?.isAdmin === true || me?.features?.memberModels === true;
   const scheduleStatus = useQuery({
     ...queries.routines.list.queryOptions({ input: { botId: editing?.botId ?? "" } }),
     enabled: editing !== null && draft.active,
@@ -469,7 +470,14 @@ export function RoutineEditor({
       })
       .catch(() => undefined);
   }, []);
-  const modelOptions = connectedModelOptions(credentials, catalog);
+  const allowedModels = me?.allowedModels ?? [];
+  const modelOptions = connectedModelOptions(credentials, catalog).filter(
+    (option) =>
+      allowedModels.length === 0 ||
+      allowedModels.includes(
+        allowedModelKey(canonicalPiProviderId(option.provider), option.modelId),
+      ),
+  );
   const selectedModel = draft.modelKey ? parseModelOptionKey(draft.modelKey) : null;
   const selectedEntry = selectedModel
     ? catalog.find(

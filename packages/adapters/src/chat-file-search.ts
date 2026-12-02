@@ -3,7 +3,7 @@ import { createAdapterContext } from "@rakazo/adapter-kit";
 import type { PrismaClient } from "@rakazo/db";
 import { runAsSystem, runAsTenant } from "@rakazo/db";
 import { getLogger } from "@rakazo/logging";
-import { companyFeatures, companyModel } from "./company-policy.js";
+import { companyFeatures, companyProviderKey } from "./company-policy.js";
 import type { EarlierThreadFile } from "./thread-artifacts.js";
 
 const API = "https://api.openai.com/v1";
@@ -188,11 +188,10 @@ export function openAIFileSearch(key: string, fetchImpl: Fetch = fetch) {
 
 export type OpenAIFileSearch = ReturnType<typeof openAIFileSearch>;
 
-/** The company's OpenAI key while chat file search is on and the company model runs on OpenAI. */
+/** The company's OpenAI key while chat file search is on and an OpenAI company key is configured. */
 export function chatFileSearchKey(): string | null {
   if (!companyFeatures().chatFileSearch) return null;
-  const model = companyModel();
-  return model?.provider === "openai" && model.key ? model.key : null;
+  return companyProviderKey("openai") || null;
 }
 
 export function fileExtension(name: string): string {
@@ -689,10 +688,10 @@ export async function sweepChatFileSearch(
   lastSweep = now.getTime();
   const upkeep = now.getTime() - lastUpkeep >= FAILED_RETRY_CHECK_EVERY_MS;
   if (upkeep) lastUpkeep = now.getTime();
-  const model = companyModel();
+  const openAiKey = companyProviderKey("openai");
   // The key that made the stores; without it nothing at OpenAI can be removed or checked.
-  if (model?.provider !== "openai" || !model.key) return;
-  const client = options.client ?? openAIFileSearch(model.key);
+  if (!openAiKey) return;
+  const client = options.client ?? openAIFileSearch(openAiKey);
   await runAsSystem("sweep chat file search indexes", () =>
     sweep(prisma, client, now, { enabled: companyFeatures().chatFileSearch, upkeep }),
   );

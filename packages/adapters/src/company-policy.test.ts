@@ -9,6 +9,9 @@ import {
   companyFeatures,
   companyFeaturesFor,
   companyModel,
+  companyProviderIds,
+  companyProviderKey,
+  companyProviderSecretRecord,
   liveDeploymentModelConfigured,
   liveDeploymentModelKey,
   refreshCompanyPolicy,
@@ -24,7 +27,7 @@ function prismaWith(row: Record<string, unknown> | null) {
 }
 
 afterEach(() => {
-  setCompanyPolicy({ features: null, model: null, tools: null });
+  setCompanyPolicy({ features: null, model: null, providerKeys: null, tools: null });
 });
 
 describe("company policy", () => {
@@ -165,5 +168,34 @@ describe("company switches in tool selection", () => {
     expect(companyAssistantModel("00000000-0000-4000-8000-000000000000")).toBeNull();
     setCompanyPolicy({ model: { provider: "anthropic", model: "claude-sonnet-5", key: "sk-a" } });
     expect(companyAssistantModel(civil)).toBeNull();
+    setCompanyPolicy({ providerKeys: { openrouter: "sk-or-company" } });
+    expect(companyAssistantModel(civil)).toEqual(chosen);
+  });
+
+  it("loads and resolves additional company provider keys alongside the primary model", async () => {
+    const load = vi.fn(async (cipher: string) =>
+      cipher === "cipher-openai" ? "sk-openai" : "sk-openrouter",
+    );
+    await refreshCompanyPolicy(
+      prismaWith({
+        companyFeatures: {},
+        defaultModelProvider: "openai",
+        defaultModelId: "gpt-6-luna",
+        deploymentModelCredentialCipher: "cipher-openai",
+        companyProviderKeys: {
+          openrouter: {
+            ciphertext: "cipher-or",
+            keyHint: "uter",
+            updatedAt: "2026-12-02T12:00:00.000Z",
+          },
+        },
+      }),
+      { load },
+    );
+    expect(load).toHaveBeenCalledWith("cipher-or", companyProviderSecretRecord("openrouter"));
+    expect(companyProviderKey("openai")).toBe("sk-openai");
+    expect(companyProviderKey("openrouter")).toBe("sk-openrouter");
+    expect(companyProviderKey("anthropic")).toBeUndefined();
+    expect(companyProviderIds()).toEqual(["openai", "openrouter"]);
   });
 });

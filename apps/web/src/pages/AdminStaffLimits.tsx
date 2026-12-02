@@ -557,10 +557,16 @@ function AllowedModelsPicker({
 }) {
   const { t } = useLingui();
   const [filter, setFilter] = useState("");
-  const shown = models.filter((entry) => {
-    const text = `${entry.providerName ?? entry.provider} ${entry.label || entry.id}`.toLowerCase();
-    return text.includes(filter.trim().toLowerCase());
-  });
+  const [companyOnly, setCompanyOnly] = useState(false);
+  const hasCompanyModels = models.some((entry) => entry.managed);
+  const shown = models
+    .filter((entry) => {
+      if (companyOnly && !entry.managed) return false;
+      const text =
+        `${entry.providerName ?? entry.provider} ${entry.label || entry.id} ${entry.id}`.toLowerCase();
+      return text.includes(filter.trim().toLowerCase());
+    })
+    .sort((a, b) => Number(Boolean(b.managed)) - Number(Boolean(a.managed)));
   const toggle = (key: string, on: boolean) => {
     const next = new Set(allowed);
     if (on) next.add(key);
@@ -574,18 +580,33 @@ function AllowedModelsPicker({
       </legend>
       <p className="text-[12.5px] text-muted-foreground">
         {allowed.size === 0 ? (
-          <Trans>None ticked: every model is allowed.</Trans>
+          <Trans>None ticked: every model with a company key (or their own key) is allowed.</Trans>
         ) : (
-          <Trans>Only the ticked models are allowed.</Trans>
+          <Trans>
+            Only the ticked models are allowed. Models marked Company key work immediately without a
+            personal API key.
+          </Trans>
         )}
       </p>
-      <Input
-        aria-label={t`Filter models`}
-        placeholder={t`Filter models`}
-        value={filter}
-        onChange={(event) => setFilter(event.target.value)}
-        className="max-w-xs"
-      />
+      <div className="flex flex-wrap items-center gap-2">
+        <Input
+          aria-label={t`Filter models`}
+          placeholder={t`Filter models`}
+          value={filter}
+          onChange={(event) => setFilter(event.target.value)}
+          className="max-w-xs"
+        />
+        {hasCompanyModels ? (
+          <Button
+            type="button"
+            variant={companyOnly ? "secondary" : "outline"}
+            size="sm"
+            onClick={() => setCompanyOnly((current) => !current)}
+          >
+            <Trans>Company keys only</Trans>
+          </Button>
+        ) : null}
+      </div>
       {loading ? (
         <Spinner className="size-4 text-muted-foreground" aria-label={t`Loading…`} />
       ) : (
@@ -603,10 +624,15 @@ function AllowedModelsPicker({
                   checked={allowed.has(key)}
                   onCheckedChange={(checked) => toggle(key, checked === true)}
                 />
-                <span className="min-w-0">
+                <span className="min-w-0 flex-1">
                   <span className="block truncate">{entry.label || entry.id}</span>
-                  <span className="block truncate text-[11.5px] text-muted-foreground">
-                    {entry.providerName ?? entry.provider}
+                  <span className="flex items-center gap-1.5 truncate text-[11.5px] text-muted-foreground">
+                    <span className="truncate">{entry.providerName ?? entry.provider}</span>
+                    {entry.managed ? (
+                      <Badge variant="secondary" className="h-4 px-1.5 text-[10px] font-normal">
+                        <Trans>Company key</Trans>
+                      </Badge>
+                    ) : null}
                   </span>
                 </span>
               </label>

@@ -1417,6 +1417,10 @@ msgstr "Add and update a project's deadlines, as on Project Tracker."
 msgid "Add another"
 msgstr "Add another"
 
+#: src/pages/AdminCompanyPage.tsx
+msgid "Add API keys for extra providers such as OpenRouter, Anthropic, Google, or Azure OpenAI. Everyone still defaults to the company model above, while Evolve assistants and people allowed to choose models in Staff limits can use these company keys without pasting their own."
+msgstr "Add API keys for extra providers such as OpenRouter, Anthropic, Google, or Azure OpenAI. Everyone still defaults to the company model above, while Evolve assistants and people allowed to choose models in Staff limits can use these company keys without pasting their own."
+
 #: src/pages/AdminDefaultAgents.tsx
 msgid "Add built-in skill"
 msgstr "Add built-in skill"
@@ -1652,6 +1656,10 @@ msgstr "Adding a line above a total grows the total to include it"
 msgid "Adding…"
 msgstr "Adding…"
 
+#: src/pages/AdminCompanyPage.tsx
+msgid "Additional company providers"
+msgstr "Additional company providers"
+
 #: src/components/vault/VaultItemDetail.tsx
 #: src/components/vault/VaultItemEditor.tsx
 msgid "Address"
@@ -1794,8 +1802,8 @@ msgid "Agents keep working while you get on with something else"
 msgstr "Agents keep working while you get on with something else"
 
 #: src/pages/AdminAssistantModels.tsx
-msgid "Agents people start from one of these assistants run on the model chosen here, using the company key. Blank agents, and assistants left on the company model, use the company model above."
-msgstr "Agents people start from one of these assistants run on the model chosen here, using the company key. Blank agents, and assistants left on the company model, use the company model above."
+msgid "Agents people start from one of these assistants run on the model chosen here, using a company provider key. Blank agents, and assistants left on the company model, use the company model above."
+msgstr "Agents people start from one of these assistants run on the model chosen here, using a company provider key. Blank agents, and assistants left on the company model, use the company model above."
 
 #: src/components/tour/ocsc-tour.tsx
 msgid "Agents remember what matters across chats: your preferences, your projects and the decisions you've made. They also know who you are from your Evolve CV, so their work fits your role from the very first message."
@@ -3959,6 +3967,14 @@ msgid "Company default ({0})"
 msgstr "Company default ({0})"
 
 #: src/pages/AdminStaffLimits.tsx
+msgid "Company key"
+msgstr "Company key"
+
+#: src/pages/AdminStaffLimits.tsx
+msgid "Company keys only"
+msgstr "Company keys only"
+
+#: src/pages/AdminStaffLimits.tsx
 msgid "Company limits"
 msgstr "Company limits"
 
@@ -3983,6 +3999,14 @@ msgstr "Company model ({companyLabel})"
 #: src/pages/AdminCompanyPage.tsx
 msgid "Company plugins"
 msgstr "Company plugins"
+
+#: src/pages/AdminCompanyPage.tsx
+msgid "Company provider key removed"
+msgstr "Company provider key removed"
+
+#: src/pages/AdminCompanyPage.tsx
+msgid "Company provider key saved"
+msgstr "Company provider key saved"
 
 #: src/pages/AdminStaffLimits.tsx
 msgid "Company setting (company model)"
@@ -5035,6 +5059,10 @@ msgstr "Could not remove the company model"
 msgid "Could not remove the credential"
 msgstr "Could not remove the credential"
 
+#: src/pages/AdminCompanyPage.tsx
+msgid "Could not remove the provider key"
+msgstr "Could not remove the provider key"
+
 #: src/pages/shell/bot-chats-accordion.tsx
 msgid "Could not rename chat"
 msgstr "Could not rename chat"
@@ -5178,6 +5206,10 @@ msgstr "Could not save the email filing settings"
 #: src/pages/KnowledgeSection.tsx
 msgid "Could not save the note"
 msgstr "Could not save the note"
+
+#: src/pages/AdminCompanyPage.tsx
+msgid "Could not save the provider key"
+msgstr "Could not save the provider key"
 
 #: src/pages/AdminEvolveSafeguards.tsx
 msgid "Could not save the safeguards"
@@ -5969,6 +6001,10 @@ msgstr "Decrease font size"
 #: src/components/office/word/WordRibbon.tsx
 msgid "Decrease indent"
 msgstr "Decrease indent"
+
+#: src/pages/AdminAssistantModels.tsx
+msgid "default"
+msgstr "default"
 
 #: src/components/apps/AppVisualEdit.tsx
 #: src/pages/AdminDocumentLibrary.tsx
@@ -8980,6 +9016,7 @@ msgid "key"
 msgstr "key"
 
 #. placeholder {0}: current.keyHint
+#. placeholder {0}: item.keyHint
 #: src/pages/AdminCompanyPage.tsx
 msgid "Key ending {0}"
 msgstr "Key ending {0}"
@@ -10724,6 +10761,10 @@ msgstr "No access yet"
 msgid "No active Evolve profile matches."
 msgstr "No active Evolve profile matches."
 
+#: src/pages/AdminCompanyPage.tsx
+msgid "No additional providers configured yet."
+msgstr "No additional providers configured yet."
+
 #: src/components/apps/AppsDialog.tsx
 msgid "No agent"
 msgstr "No agent"
@@ -11207,8 +11248,8 @@ msgid "None remaining."
 msgstr "None remaining."
 
 #: src/pages/AdminStaffLimits.tsx
-msgid "None ticked: every model is allowed."
-msgstr "None ticked: every model is allowed."
+msgid "None ticked: every model with a company key (or their own key) is allowed."
+msgstr "None ticked: every model with a company key (or their own key) is allowed."
 
 #: src/components/integrations/SharePointFolders.tsx
 msgid "None yet. Assistants cannot read SharePoint until you choose folders. They only ever read, never change anything."
@@ -11687,8 +11728,8 @@ msgid "Only people on the project's Design Team, and Evolve admins, can add, cha
 msgstr "Only people on the project's Design Team, and Evolve admins, can add, change or delete its work packages."
 
 #: src/pages/AdminStaffLimits.tsx
-msgid "Only the ticked models are allowed."
-msgstr "Only the ticked models are allowed."
+msgid "Only the ticked models are allowed. Models marked Company key work immediately without a personal API key."
+msgstr "Only the ticked models are allowed. Models marked Company key work immediately without a personal API key."
 
 #: src/components/office/sheet/SheetRibbon.tsx
 msgid "Only the top-left cell can keep its value. Clear the other cells first, then merge."
@@ -12268,6 +12309,10 @@ msgstr "Paste a replacement key"
 #: src/pages/AdminAnnouncements.tsx
 msgid "Paste a screenshot, drop one here, or click to choose a file"
 msgstr "Paste a screenshot, drop one here, or click to choose a file"
+
+#: src/pages/AdminCompanyPage.tsx
+msgid "Paste API key"
+msgstr "Paste API key"
 
 #: src/components/EmailDraftCard.tsx
 msgid "Paste signature"
@@ -14009,6 +14054,10 @@ msgstr "Save for everyone"
 #: src/pages/KnowledgeSection.tsx
 msgid "Save note"
 msgstr "Save note"
+
+#: src/pages/AdminCompanyPage.tsx
+msgid "Save provider key"
+msgstr "Save provider key"
 
 #: src/pages/AdminEvolveSafeguards.tsx
 msgid "Save safeguards"

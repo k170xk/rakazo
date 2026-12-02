@@ -9,6 +9,7 @@ import {
 import type { ComputerAccess, MessageBlock, ModelRoleChoice, RunStatus } from "@rakazo/contracts";
 import {
   COMPANY_APP_CONNECTORS,
+  canonicalPiProviderId,
   disabledBuiltinToolSet,
   staffMayUseConnectionFor,
 } from "@rakazo/contracts";
@@ -87,6 +88,7 @@ import {
   companyFeatures,
   companyFeaturesFor,
   companyModel,
+  companyProviderIds,
   companyThinkingLevel,
   companyTools,
   isDeploymentAdmin,
@@ -828,14 +830,18 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
         // that list also runs on the company model.
         const ownerLimits = await personStaffLimits(deps.prisma, run.userId).catch(() => null);
         const memberModelChoice = runModelChoice(run, bot);
+        const hasMemberOverride = Boolean(
+          memberModelChoice.modelProvider && memberModelChoice.modelId,
+        );
         const companyChoosesModel = ownerLimits
           ? !ownerLimits.mayChooseModels ||
-            !modelAllowed(
-              ownerLimits,
-              memberModelChoice.modelProvider,
-              memberModelChoice.modelId,
-            ) ||
-            !modelAllowed(ownerLimits, settings?.defaultModelProvider, settings?.defaultModelId)
+            (hasMemberOverride
+              ? !modelAllowed(
+                  ownerLimits,
+                  memberModelChoice.modelProvider,
+                  memberModelChoice.modelId,
+                )
+              : Boolean(main) && !modelAllowed(ownerLimits, main?.provider, main?.modelId))
           : !companyFeatures().memberModels;
         // modelPinned distinguishes the captured choice from an attempt's recorded model.
         const modelPinned = run.modelPinned && !companyChoosesModel;
@@ -1126,12 +1132,15 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
           ? resolveDeploymentModel()
           : null;
         const runtimeFallback = runtimeFallbackModel(deps.runtime);
+        const companyProviders = new Set(companyProviderIds());
         const pinError =
           !pinnedComputerModels &&
           modelPinned &&
           !(
-            (await modelCreditBillingEnabled(deps)) &&
-            modelChoice.modelProvider === runDeployment?.provider
+            (modelChoice.modelProvider &&
+              companyProviders.has(canonicalPiProviderId(modelChoice.modelProvider))) ||
+            ((await modelCreditBillingEnabled(deps)) &&
+              modelChoice.modelProvider === runDeployment?.provider)
           )
             ? pinnedModelCredentialError(modelChoice, overrideCredential)
             : undefined;
@@ -1146,6 +1155,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
               override: modelChoice,
               overrideCredential,
               main: companyChoosesModel ? null : main,
+              companyProviders,
               hostedProvider: (await modelCreditBillingEnabled(deps))
                 ? resolveDeploymentModel().provider
                 : undefined,

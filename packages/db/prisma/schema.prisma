@@ -583,6 +583,9 @@ model DeploymentSettings {
   defaultModelProvider            String?
   defaultModelId                  String?
   deploymentModelCredentialCipher String?
+  /// Encrypted API keys for additional company-wide model providers (e.g. OpenRouter, Anthropic),
+  /// keyed by canonical provider id.
+  companyProviderKeys             Json      @default("{}")
   computerHost                    String?
   /// Provider id for new computers chosen in Settings; null keeps SANDBOX_PROVIDER.
   computerProvider                String?

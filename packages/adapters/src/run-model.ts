@@ -8,12 +8,17 @@ import type {
 import {
   CLOUDFLARE_AI_GATEWAY_CONFIG_MESSAGE,
   CLOUDFLARE_WORKERS_AI_PROVIDER_ID,
+  canonicalPiProviderId,
   cloudflareModelConfigMessage,
   OPENAI_COMPATIBLE_PROVIDER_ID,
 } from "@rakazo/contracts";
 import { MISSING_MODEL_RUN_ERROR } from "@rakazo/core";
 import { cloudflareProviderEnv } from "./cloudflare-ai-gateway.js";
-import { liveDeploymentModelConfigured, liveDeploymentModelKey } from "./company-policy.js";
+import {
+  companyProviderKey,
+  liveDeploymentModelConfigured,
+  liveDeploymentModelKey,
+} from "./company-policy.js";
 import { resolveDeploymentModel } from "./deployment-model.js";
 import type { ExecutorDeps } from "./executor-deps.js";
 import type { FleetPrepareDeps } from "./fleet-tools.js";
@@ -110,14 +115,19 @@ export async function fleetPrepareDeps(
 }
 
 /**
- * The deployment key is a bearer credential for exactly one vendor, so it is handed out
- * only when the provider that won the resolution above is that vendor. A provider named
- * by deployment settings or a bot override gets no key rather than another vendor's.
+ * Deployment keys are bearer credentials for specific vendors, so a key is handed out
+ * only when the provider that won resolution matches that vendor (either a company
+ * provider key configured in Company Admin, or the deployment environment's default).
  */
 function deploymentKeyFor(deps: ExecutorDeps, provider: string): string | undefined {
+  const companyKey = companyProviderKey(provider);
+  if (companyKey) return companyKey;
   const key = liveDeploymentModelKey(deps.deploymentModelKey);
   if (!key) return undefined;
-  return provider === resolveDeploymentModel().provider ? key : undefined;
+  return canonicalPiProviderId(provider) ===
+    canonicalPiProviderId(resolveDeploymentModel().provider)
+    ? key
+    : undefined;
 }
 
 /**
@@ -443,7 +453,9 @@ export async function resolveConnectedModelKey(
     modelId,
     { credentialId },
   );
-  if (!credential && provider !== hostedProvider) throw new Error(PINNED_PROVIDER_NOT_CONNECTED);
+  const companyManaged = !credentialId && Boolean(companyProviderKey(provider));
+  if (!credential && provider !== hostedProvider && !companyManaged)
+    throw new Error(PINNED_PROVIDER_NOT_CONNECTED);
   const resolved = await resolveModelKey(
     deps,
     scope.userId,

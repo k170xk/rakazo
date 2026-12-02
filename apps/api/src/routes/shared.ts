@@ -3,6 +3,7 @@ import {
   companyFeatures,
   companyFeaturesFor,
   companyModel,
+  companyProviderKey,
   deploymentModelRole,
   effectiveComputerAccess,
   findConnectedModelCredential,
@@ -152,6 +153,7 @@ export async function modelSetup(deps: RouterDeps, actor: Actor) {
   const main =
     member &&
     (member.credential ||
+      Boolean(companyProviderKey(member.provider)) ||
       (deps.billing?.modelCreditsEnabled &&
         (await hasHostedModelCredits(deps.prisma, actor, member.provider))))
       ? member

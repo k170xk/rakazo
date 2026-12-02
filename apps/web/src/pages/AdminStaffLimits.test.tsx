@@ -151,3 +151,24 @@ it("shows who is over budget and saves one person's overrides and models", async
     allowedModels: ["openai/gpt-5"],
   });
 });
+
+it("highlights company-key models and filters to them on demand", async () => {
+  rpc.models.list.mockResolvedValue([
+    { provider: "anthropic", id: "claude-sonnet", label: "Claude Sonnet", billing: "api" },
+    {
+      provider: "openrouter",
+      providerName: "OpenRouter",
+      id: "anthropic/claude-opus",
+      label: "Anthropic: Claude Opus",
+      billing: "Uses company key",
+      managed: true,
+    },
+  ]);
+  await render();
+  await act(async () => button("Edit")!.click());
+  await setValue("#models-u1", "choose");
+  expect(host.textContent).toContain("Company key");
+  await act(async () => button("Company keys only")!.click());
+  expect(host.querySelector('[id="allowed-openrouter/anthropic/claude-opus"]')).not.toBeNull();
+  expect(host.querySelector('[id="allowed-anthropic/claude-sonnet"]')).toBeNull();
+});

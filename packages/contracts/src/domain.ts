@@ -2972,8 +2972,19 @@ export const CompanyModelSchema = z.object({
 });
 export type CompanyModel = z.infer<typeof CompanyModelSchema>;
 
+export const CompanyProviderKeySchema = z.object({
+  provider: z.string(),
+  providerName: z.string().nullable(),
+  /** The key's last four characters, so an admin can tell which key is saved. */
+  keyHint: z.string().nullable(),
+  updatedAt: z.string().datetime(),
+});
+export type CompanyProviderKey = z.infer<typeof CompanyProviderKeySchema>;
+
 export const CompanyAdminStateSchema = z.object({
   model: CompanyModelSchema.nullable(),
+  /** Additional company-wide provider API keys (e.g. OpenRouter, Anthropic, Azure). */
+  providerKeys: z.array(CompanyProviderKeySchema).default([]),
   /** How hard every bot thinks while members cannot choose models; null is the model's default. */
   thinkingLevel: ThinkingLevelSchema.nullable(),
   /** Models for bots started from an Evolve assistant, keyed by assistant id. */
@@ -3211,6 +3222,12 @@ export const CompanyModelInputSchema = z.object({
   apiKey: z.string().trim().min(8).max(4000).optional(),
 });
 export type CompanyModelInput = z.infer<typeof CompanyModelInputSchema>;
+
+export const CompanyProviderKeyInputSchema = z.object({
+  provider: z.string().trim().min(1).max(80),
+  apiKey: z.string().trim().min(8).max(4000),
+});
+export type CompanyProviderKeyInput = z.infer<typeof CompanyProviderKeyInputSchema>;
 
 export const MeSchema = z.object({
   /** Company-wide switches. Absent from older servers, which allow everything. */

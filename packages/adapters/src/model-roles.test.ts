@@ -368,3 +368,41 @@ describe("deploymentBackupModels", () => {
     expect(deploymentBackupModels({})).toEqual([]);
   });
 });
+
+describe("selectConfiguredModel with companyProviders", () => {
+  it("runs a bot override on a company-key provider without a personal credential", () => {
+    const selected = selectConfiguredModel({
+      override: {
+        modelProvider: "openrouter",
+        modelId: "anthropic/claude-opus-4.6",
+        thinkingLevel: "high",
+      },
+      overrideCredential: null,
+      main: null,
+      companyProviders: new Set(["openai", "openrouter"]),
+      defaults: { settings: { defaultModelProvider: "openai", defaultModelId: "gpt-6-luna" } },
+    });
+    expect(selected).toEqual({
+      provider: "openrouter",
+      id: "anthropic/claude-opus-4.6",
+      credential: null,
+      thinkingLevel: "high",
+    });
+  });
+
+  it("falls back to company default when override provider has neither personal nor company key", () => {
+    const selected = selectConfiguredModel({
+      override: { modelProvider: "anthropic", modelId: "claude-sonnet-5", thinkingLevel: "high" },
+      overrideCredential: null,
+      main: null,
+      companyProviders: new Set(["openai"]),
+      defaults: { settings: { defaultModelProvider: "openai", defaultModelId: "gpt-6-luna" } },
+    });
+    expect(selected).toEqual({
+      provider: "openai",
+      id: "gpt-6-luna",
+      credential: null,
+      thinkingLevel: null,
+    });
+  });
+});

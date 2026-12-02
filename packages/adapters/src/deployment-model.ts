@@ -1,6 +1,6 @@
 import { getEnvApiKey } from "@earendil-works/pi-ai/compat";
 import type { ModelUsageLookup } from "@rakazo/adapter-kit";
-import { companyModel } from "./company-policy.js";
+import { companyModel, companyProviderKey } from "./company-policy.js";
 import { OpenRouterUsageLookup } from "./openrouter-usage.js";
 import { LOCAL_PROVIDER_ID, localModelIds } from "./pi-local-provider-id.js";
 
@@ -82,6 +82,8 @@ export function resolveEnvironmentDeploymentModel(env: NodeJS.ProcessEnv = proce
 }
 
 export function deploymentModelUsageLookup(): ModelUsageLookup | undefined {
+  const openrouterKey = companyProviderKey("openrouter");
+  if (openrouterKey) return new OpenRouterUsageLookup(openrouterKey);
   const model = resolveDeploymentModel();
   return model.provider === "openrouter" && model.key
     ? new OpenRouterUsageLookup(model.key)

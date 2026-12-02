@@ -12,6 +12,7 @@ import type {
 import {
   AUDIENCE_FEATURES,
   ComputerAccessSchema,
+  canonicalPiProviderId,
   companyFeaturesFrom,
   companyToolsFrom,
   DEFAULT_COMPANY_FEATURES,
@@ -28,6 +29,39 @@ import { getLogger } from "@rakazo/logging";
 /** Record id binding the company model's encrypted key to the deployment settings row. */
 export const COMPANY_MODEL_SECRET_RECORD = "deployment-model";
 
+/** Record id binding an additional company provider key to the deployment settings row. */
+export function companyProviderSecretRecord(provider: string): string {
+  return `deployment-model-provider:${canonicalPiProviderId(provider)}`;
+}
+
+export type StoredCompanyProviderKey = {
+  ciphertext: string;
+  keyHint?: string | null;
+  updatedAt?: string;
+};
+
+/** Parse the JSON map of additional company provider keys stored on deployment_settings. */
+export function storedCompanyProviderKeysFrom(
+  raw: unknown,
+): Record<string, StoredCompanyProviderKey> {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return {};
+  const result: Record<string, StoredCompanyProviderKey> = {};
+  for (const [provider, value] of Object.entries(raw as Record<string, unknown>)) {
+    if (!provider || !value || typeof value !== "object" || Array.isArray(value)) continue;
+    const record = value as Record<string, unknown>;
+    if (typeof record.ciphertext !== "string" || !record.ciphertext) continue;
+    const canonical = canonicalPiProviderId(provider);
+    result[canonical] = {
+      ciphertext: record.ciphertext,
+      ...(typeof record.keyHint === "string" || record.keyHint === null
+        ? { keyHint: record.keyHint }
+        : {}),
+      ...(typeof record.updatedAt === "string" ? { updatedAt: record.updatedAt } : {}),
+    };
+  }
+  return result;
+}
+
 /** Other processes pick up an admin's change within this window. */
 const REFRESH_MS = 15_000;
 
@@ -35,6 +69,7 @@ export type LiveCompanyModel = { provider: string; model: string; key: string };
 
 let loadedFeatures: CompanyFeatures | null = null;
 let loadedModel: LiveCompanyModel | null = null;
+let loadedProviderKeys = new Map<string, string>();
 let loadedTools: CompanyTools | null = null;
 let loadedThinkingLevel: ThinkingLevel | null = null;
 let loadedStaffLimits: StaffLimits | null = null;
@@ -130,21 +165,39 @@ export function companyModel(): LiveCompanyModel | null {
   return loadedModel;
 }
 
+/** Live company API key for a provider (either the primary company model or an additional provider). */
+export function companyProviderKey(provider: string | null | undefined): string | undefined {
+  if (!provider) return undefined;
+  const canonical = canonicalPiProviderId(provider);
+  if (loadedModel && canonicalPiProviderId(loadedModel.provider) === canonical) {
+    return loadedModel.key;
+  }
+  return loadedProviderKeys.get(canonical);
+}
+
+/** Canonical provider ids currently backed by a company API key (primary + additional). */
+export function companyProviderIds(): string[] {
+  const ids = new Set<string>();
+  if (loadedModel) ids.add(canonicalPiProviderId(loadedModel.provider));
+  for (const provider of loadedProviderKeys.keys()) ids.add(provider);
+  return [...ids];
+}
+
 /** How hard every bot thinks while members cannot choose models; null is the model's default. */
 export function companyThinkingLevel(): ThinkingLevel | null {
   return loadedThinkingLevel;
 }
 
 /**
- * The model an admin chose for bots started from this Evolve assistant. It runs on the company
- * key, so it is ignored while the company model is on another provider.
+ * The model an admin chose for bots started from this Evolve assistant. It runs on a company
+ * provider key, so it is ignored while no company key exists for its provider.
  */
 export function companyAssistantModel(
   assistantId: string | null | undefined,
 ): CompanyAssistantModel | null {
-  if (!assistantId || !loadedModel) return null;
+  if (!assistantId) return null;
   const chosen = companyTools().assistantModels?.[assistantId];
-  return chosen && chosen.provider === loadedModel.provider ? chosen : null;
+  return chosen && companyProviderKey(chosen.provider) ? chosen : null;
 }
 
 /** Company-defined SKILL.md definitions managed in Company Admin. */
@@ -164,6 +217,7 @@ export function companyAssistantConfig(
 export function setCompanyPolicy(policy: {
   features?: CompanyFeatures | null;
   model?: LiveCompanyModel | null;
+  providerKeys?: Readonly<Record<string, string>> | null;
   tools?: CompanyTools | null;
   thinkingLevel?: ThinkingLevel | null;
   staffLimits?: StaffLimits | null;
@@ -173,6 +227,14 @@ export function setCompanyPolicy(policy: {
   if (policy.tools !== undefined) loadedTools = policy.tools;
   if (policy.features !== undefined) loadedFeatures = policy.features;
   if (policy.model !== undefined) loadedModel = policy.model;
+  if (policy.providerKeys !== undefined) {
+    loadedProviderKeys = new Map(
+      Object.entries(policy.providerKeys ?? {}).map(([provider, key]) => [
+        canonicalPiProviderId(provider),
+        key,
+      ]),
+    );
+  }
 }
 
 export async function refreshCompanyPolicy(
@@ -188,6 +250,7 @@ export async function refreshCompanyPolicy(
         defaultModelProvider: true,
         defaultModelId: true,
         deploymentModelCredentialCipher: true,
+        companyProviderKeys: true,
         companyThinkingLevel: true,
         staffLimits: true,
       },
@@ -197,6 +260,19 @@ export async function refreshCompanyPolicy(
   loadedFeatures = companyFeaturesFrom(row?.companyFeatures);
   loadedThinkingLevel = ThinkingLevelSchema.safeParse(row?.companyThinkingLevel).data ?? null;
   loadedTools = companyToolsWithDefaults(row?.companyTools);
+  const storedExtra = storedCompanyProviderKeysFrom(row?.companyProviderKeys);
+  const nextExtra = new Map<string, string>();
+  for (const [provider, entry] of Object.entries(storedExtra)) {
+    try {
+      const key = await secrets.load(entry.ciphertext, companyProviderSecretRecord(provider));
+      nextExtra.set(provider, key);
+    } catch (error) {
+      const previous = loadedProviderKeys.get(provider);
+      if (previous) nextExtra.set(provider, previous);
+      getLogger().error("company provider key could not be read", { provider, error });
+    }
+  }
+  loadedProviderKeys = nextExtra;
   if (!row?.defaultModelProvider || !row.defaultModelId || !row.deploymentModelCredentialCipher) {
     loadedModel = null;
     return;

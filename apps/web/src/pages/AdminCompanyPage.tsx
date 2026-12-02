@@ -177,6 +177,7 @@ function CompanyAdminPanels() {
     await Promise.all([
       queryClient.invalidateQueries({ queryKey: queries.me.key() }),
       queryClient.invalidateQueries({ queryKey: queries.agentSkills.list.queryKey() }),
+      queryClient.invalidateQueries({ queryKey: ["company-admin", "catalog"] }),
     ]);
   }
 
@@ -186,6 +187,7 @@ function CompanyAdminPanels() {
         return (
           <div className="space-y-10">
             <CompanyModelSection state={data} onSaved={saved} />
+            <CompanyProviderKeysSection state={data} onSaved={saved} />
             <CompanyAssistantModelsSection state={data} onSaved={saved} />
           </div>
         );
@@ -551,6 +553,167 @@ function CompanyModelSection({
           </FieldDescription>
         </Field>
       ) : null}
+    </Section>
+  );
+}
+
+function CompanyProviderKeysSection({
+  state,
+  onSaved,
+}: {
+  state: CompanyAdminState;
+  onSaved: (next: CompanyAdminState) => Promise<void>;
+}) {
+  const { t } = useLingui();
+  const catalog = useQuery({
+    queryKey: ["company-admin", "catalog"],
+    queryFn: () => rpc.models.list(),
+    staleTime: 60_000,
+  });
+  const providers = useMemo(() => {
+    const seen = new Map<string, string>();
+    for (const entry of catalog.data ?? []) {
+      if (entry.auth === "oauth" || entry.placeholder) continue;
+      if (!seen.has(entry.provider)) seen.set(entry.provider, entry.providerName ?? entry.provider);
+    }
+    return [...seen.entries()].sort((a, b) => a[1].localeCompare(b[1]));
+  }, [catalog.data]);
+  const configured = state.providerKeys ?? [];
+  const defaultProvider = useMemo(() => {
+    const existing = new Set([
+      ...(state.model ? [state.model.provider] : []),
+      ...configured.map((item) => item.provider),
+    ]);
+    if (!existing.has("openrouter") && providers.some(([id]) => id === "openrouter")) {
+      return "openrouter";
+    }
+    return providers.find(([id]) => !existing.has(id))?.[0] ?? providers[0]?.[0] ?? "openrouter";
+  }, [configured, providers, state.model]);
+  const [provider, setProvider] = useState(defaultProvider);
+  const [apiKey, setApiKey] = useState("");
+  const [busy, setBusy] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!providers.length || providers.some(([id]) => id === provider)) return;
+    setProvider(defaultProvider);
+  }, [defaultProvider, provider, providers]);
+
+  const canSave = busy === null && Boolean(provider) && apiKey.trim().length >= 8;
+
+  async function save(event: FormEvent) {
+    event.preventDefault();
+    setBusy("save");
+    try {
+      const next = await rpc.companyAdmin.setProviderKey({
+        provider,
+        apiKey: apiKey.trim(),
+      });
+      setApiKey("");
+      await onSaved(next);
+      toast.success(t`Company provider key saved`);
+    } catch (err) {
+      toast.error(errorText(err, t`Could not save the provider key`));
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function remove(providerId: string) {
+    setBusy(providerId);
+    try {
+      await onSaved(await rpc.companyAdmin.removeProviderKey({ provider: providerId }));
+      toast.success(t`Company provider key removed`);
+    } catch (err) {
+      toast.error(errorText(err, t`Could not remove the provider key`));
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  return (
+    <Section
+      id="company-providers"
+      title={t`Additional company providers`}
+      description={t`Add API keys for extra providers such as OpenRouter, Anthropic, Google, or Azure OpenAI. Everyone still defaults to the company model above, while Evolve assistants and people allowed to choose models in Staff limits can use these company keys without pasting their own.`}
+    >
+      {configured.length > 0 ? (
+        <div className="space-y-2">
+          {configured.map((item) => (
+            <div
+              key={item.provider}
+              className="flex flex-wrap items-center gap-3 rounded-xl border border-border px-4 py-3 text-sm"
+            >
+              <Badge variant="secondary">
+                <Trans>Active</Trans>
+              </Badge>
+              <span className="font-medium">{item.providerName ?? item.provider}</span>
+              {item.keyHint ? (
+                <span className="text-muted-foreground">
+                  <Trans>Key ending {item.keyHint}</Trans>
+                </span>
+              ) : null}
+              <Button
+                variant="ghost"
+                size="sm"
+                className="ms-auto"
+                disabled={busy !== null}
+                onClick={() => void remove(item.provider)}
+              >
+                {busy === item.provider ? <Trans>Removing…</Trans> : <Trans>Remove</Trans>}
+              </Button>
+            </div>
+          ))}
+        </div>
+      ) : (
+        <p className="text-sm text-muted-foreground">
+          <Trans>No additional providers configured yet.</Trans>
+        </p>
+      )}
+      <form onSubmit={(event) => void save(event)} className="grid gap-4 sm:grid-cols-2">
+        <Field>
+          <FieldLabel htmlFor="extra-company-provider">
+            <Trans>Provider</Trans>
+          </FieldLabel>
+          <NativeSelect
+            id="extra-company-provider"
+            value={provider}
+            disabled={catalog.isPending}
+            onChange={(event) => {
+              setProvider(event.target.value);
+              setApiKey("");
+            }}
+          >
+            {providers.map(([id, name]) => (
+              <NativeSelectOption key={id} value={id}>
+                {name}
+              </NativeSelectOption>
+            ))}
+          </NativeSelect>
+        </Field>
+        <Field>
+          <FieldLabel htmlFor="extra-company-key">
+            <Trans>API key</Trans>
+          </FieldLabel>
+          <Input
+            id="extra-company-key"
+            type="password"
+            autoComplete="off"
+            value={apiKey}
+            placeholder={t`Paste API key`}
+            onChange={(event) => setApiKey(event.target.value)}
+          />
+          <FieldDescription>
+            <Trans>
+              The key is checked with the provider, then stored encrypted on the server.
+            </Trans>
+          </FieldDescription>
+        </Field>
+        <div className="sm:col-span-2">
+          <Button type="submit" disabled={!canSave}>
+            {busy === "save" ? <Trans>Checking…</Trans> : <Trans>Save provider key</Trans>}
+          </Button>
+        </div>
+      </form>
     </Section>
   );
 }

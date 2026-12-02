@@ -8,6 +8,7 @@ import {
 } from "@rakazo/contracts";
 import type { PrismaClient } from "@rakazo/db";
 import { chooseModelCredential, findModelCredential, findModelCredentialById } from "@rakazo/db";
+import { companyProviderKey } from "./company-policy.js";
 import { resolveDeploymentModel } from "./deployment-model.js";
 import { modelCredentialDto } from "./model-connect.js";
 import { compatibleModelSeesImages, modelAcceptsImageInput } from "./model-vision.js";
@@ -587,13 +588,14 @@ export async function validateBotModelChange(
     const hosted =
       deps.hostedProvider === provider &&
       (await hasHostedModelCredits(deps.prisma, scope, provider));
+    const companyManaged = Boolean(companyProviderKey(provider));
     const credential = hosted
       ? null
       : await findConnectedModelCredential(deps.prisma, deps.secretStore, scope, provider, model);
     if (!credential) {
-      if (hosted && isCatalogModelChoice(provider, model)) {
+      if ((hosted || companyManaged) && isCatalogModelChoice(provider, model)) {
         const allowed = listPiCatalog().find(
-          (entry) => entry.provider === provider && entry.id === model,
+          (entry) => entry.provider === canonicalPiProviderId(provider) && entry.id === model,
         )?.thinkingLevels;
         if (
           input.thinkingLevel &&
@@ -770,7 +772,14 @@ export async function validateConnectedModelChoice(
     modelId,
     resolution,
   );
-  if (!credential) return PINNED_PROVIDER_NOT_CONNECTED;
+  if (!credential) {
+    if (!resolution.credentialId && companyProviderKey(provider)) {
+      return isCatalogModelChoice(provider, modelId)
+        ? undefined
+        : "Unknown model for that provider";
+    }
+    return PINNED_PROVIDER_NOT_CONNECTED;
+  }
   if (!usableModelId(modelId)) return "Unknown model for that provider";
   // Compatible catalog entries are placeholders, not evidence that this
   // connection enables that id. Only legacy connections keep that exception.

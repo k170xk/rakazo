@@ -1,5 +1,6 @@
 import type { Actor } from "@rakazo/contracts";
 import { canonicalPiProviderId } from "@rakazo/contracts";
+import { companyProviderIds } from "./company-policy.js";
 import type { BotModelChangeDeps } from "./model-selection.js";
 import { modelCredentialAuthKindsForSpace } from "./model-selection.js";
 import { listAvailablePiCatalog } from "./pi-catalog-availability.js";
@@ -18,7 +19,7 @@ const ECHOED_QUERY_LIMIT = 200;
 export const echoedQuery = (query: string) =>
   query.length > ECHOED_QUERY_LIMIT ? `${query.slice(0, ECHOED_QUERY_LIMIT)}…` : query;
 
-/** The catalog models this user's connections, or hosted credits, can run. */
+/** The catalog models this user's connections, company provider keys, or hosted credits can run. */
 export async function connectedModelChoices(
   deps: Pick<BotModelChangeDeps, "prisma" | "secretStore" | "hostedProvider">,
   scope: Pick<Actor, "userId" | "spaceId">,
@@ -29,8 +30,12 @@ export async function connectedModelChoices(
     scope,
     deps.hostedProvider,
   );
+  const companyProviders = new Set(companyProviderIds());
   return offeredCatalog(listAvailablePiCatalog(auth.byProvider, auth.byModel)).filter((entry) => {
     if (entry.placeholder) return false;
+    if (entry.auth !== "oauth" && companyProviders.has(canonicalPiProviderId(entry.provider))) {
+      return true;
+    }
     const kind = auth.byModel[entry.provider]?.[entry.id] ?? auth.byProvider[entry.provider];
     return kind !== undefined && kind !== "disconnected";
   });

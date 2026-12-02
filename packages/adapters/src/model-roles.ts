@@ -5,7 +5,7 @@ import type {
   ModelRoleSettings,
   SettingsScope,
 } from "@rakazo/contracts";
-import { backupChoiceKey, usableModelId } from "@rakazo/contracts";
+import { backupChoiceKey, canonicalPiProviderId, usableModelId } from "@rakazo/contracts";
 import type { PrismaClient } from "@rakazo/db";
 import { appliedModelRole } from "@rakazo/db";
 import { resolveAutoReviewChecker } from "./auto-review.js";
@@ -113,15 +113,22 @@ export function selectConfiguredModel(input: {
   /** The bot's or the run's own model; null follows the main model. */
   override: ModelChoice | null;
   hostedProvider?: string;
+  /** Providers backed by a company API key that can run without a personal credential. */
+  companyProviders?: ReadonlySet<string>;
   overrideCredential: ModelCredential;
   main: MemberMainModel | null;
   defaults: DeploymentModelDefaults;
 }) {
   const { override: bot, overrideCredential, main } = input;
   const hasOverride = Boolean(bot?.modelProvider && usableModelId(bot.modelId));
-  // A model runs on its own connection, or on the deployment's for its funded provider.
+  // A model runs on its own connection, on a company provider key, or on the deployment's for its funded provider.
   const runnable = (provider: string | null | undefined, credential: ModelCredential) =>
-    Boolean(credential || (provider && provider === input.hostedProvider));
+    Boolean(
+      credential ||
+        (provider &&
+          (provider === input.hostedProvider ||
+            input.companyProviders?.has(canonicalPiProviderId(provider)))),
+    );
   // The override provider, model and credential must win together.
   const useOverride = hasOverride && runnable(bot?.modelProvider, overrideCredential);
   const useMain = !useOverride && main !== null && runnable(main.provider, main.credential);
