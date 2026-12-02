@@ -9699,6 +9699,10 @@ msgstr "管理 MCP 伺服器"
 msgid "Manage other agents"
 msgstr ""
 
+#: src/components/SidebarMeters.tsx
+msgid "Manage overall storage"
+msgstr ""
+
 #: src/pages/KnowledgeSection.tsx
 msgid "Manage shared memory across all agents"
 msgstr ""
@@ -18662,6 +18666,10 @@ msgstr ""
 
 #: src/components/integrations/CompanyMcpApp.tsx
 msgid "Your token is stored encrypted and only your assistants use it."
+msgstr ""
+
+#: src/components/SidebarMeters.tsx
+msgid "Your total allowance for files in your chats and agent working folders. Chats aren't meant for permanent storage — download files you want to keep, and click here to clear old ones if you near the limit. Agent cache clears automatically on a daily schedule, while assistants can still pull files back from overall storage whenever they need them again."
 msgstr ""
 
 #: src/components/ModelCredits.tsx

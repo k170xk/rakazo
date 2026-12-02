@@ -100,30 +100,46 @@ export function SidebarMeters({
           </div>
         )}
       </div>
-      <button
-        type="button"
-        onClick={open}
+      <div
         data-testid="sidebar-storage"
-        className="flex min-w-0 flex-col gap-1 rounded-md px-1.5 py-1 text-start hover:bg-accent"
+        className="flex min-w-0 flex-col gap-1 rounded-md px-1.5 py-1 hover:bg-accent"
       >
-        <span className="flex min-w-0 items-baseline justify-between gap-1.5">
-          <span className="shrink-0">
-            <Trans>Overall storage</Trans>
-          </span>
-          <span
-            className={`min-w-0 truncate tabular-nums ${storageFull ? "text-destructive" : ""}`}
+        <div className="flex min-w-0 items-center justify-between gap-1.5">
+          <div className="flex min-w-0 items-center gap-1">
+            <button
+              type="button"
+              onClick={open}
+              className="shrink-0 rounded px-0.5 text-start hover:text-foreground"
+            >
+              <Trans>Overall storage</Trans>
+            </button>
+            <InfoTooltip label={t`Overall storage`}>
+              {t`Your total allowance for files in your chats and agent working folders. Chats aren't meant for permanent storage — download files you want to keep, and click here to clear old ones if you near the limit. Agent cache clears automatically on a daily schedule, while assistants can still pull files back from overall storage whenever they need them again.`}
+            </InfoTooltip>
+          </div>
+          <button
+            type="button"
+            onClick={open}
+            className={`min-w-0 truncate tabular-nums hover:text-foreground ${storageFull ? "text-destructive" : ""}`}
           >
             {formatSize(data.usedBytes)} / {formatSize(data.limitBytes)}
-          </span>
-        </span>
-        <Bar
-          share={storageShare}
-          warn={storageFull}
-          label={t`Overall storage`}
-          value={Math.round(storageShare * 100)}
-          thin
-        />
-      </button>
+          </button>
+        </div>
+        <button
+          type="button"
+          onClick={open}
+          aria-label={t`Manage overall storage`}
+          className="block w-full text-start"
+        >
+          <Bar
+            share={storageShare}
+            warn={storageFull}
+            label={t`Overall storage`}
+            value={Math.round(storageShare * 100)}
+            thin
+          />
+        </button>
+      </div>
     </div>
   );
 }

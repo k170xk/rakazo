@@ -17,7 +17,7 @@ vi.mock("@lingui/react/macro", () => ({
 
 vi.mock("./InfoTooltip", () => ({
   InfoTooltip: ({ label, children }: { label: string; children: string }) => (
-    <span data-testid="agent-cache-info" data-label={label} title={children}>
+    <span data-testid="meter-info" data-label={label} title={children}>
       {children}
     </span>
   ),
@@ -81,16 +81,24 @@ it("shows agent cache with an explanation and overall storage separately", async
   expect(cache?.textContent).toContain("Agent cache");
   expect(cache?.textContent).toContain("12 MB");
 
-  const info = container.querySelector('[data-testid="agent-cache-info"]');
-  expect(info?.textContent).toMatch(/temporary working files/i);
-  expect(info?.textContent).toMatch(/re-downloaded automatically/i);
+  const cacheInfo = container.querySelector('[data-testid="meter-info"][data-label="Agent cache"]');
+  expect(cacheInfo?.textContent).toMatch(/temporary working files/i);
+  expect(cacheInfo?.textContent).toMatch(/re-downloaded automatically/i);
 
-  const overall = container.querySelector<HTMLButtonElement>('[data-testid="sidebar-storage"]');
+  const overall = container.querySelector<HTMLElement>('[data-testid="sidebar-storage"]');
   expect(overall?.textContent).toContain("Overall storage");
   expect(overall?.textContent).toContain("1.1 GB / 5.0 GB");
 
+  const overallInfo = container.querySelector(
+    '[data-testid="meter-info"][data-label="Overall storage"]',
+  );
+  expect(overallInfo?.textContent).toMatch(
+    /not meant for permanent storage|aren't meant for permanent storage/i,
+  );
+  expect(overallInfo?.textContent).toMatch(/pull files back from overall storage/i);
+
   await act(async () => {
-    overall?.click();
+    overall?.querySelector("button")?.click();
   });
   expect(onOpenStorage).toHaveBeenCalledTimes(1);
 });
