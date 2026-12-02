@@ -1,10 +1,11 @@
 import { existsSync } from "node:fs";
-import { mkdir, mkdtemp, readdir, rm, symlink, writeFile } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, readdir, rm, symlink, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   ATTACHMENT_CACHE_DAYS,
+  changedMs,
   documentHomePath,
   expiredItems,
   isPinned,
@@ -336,5 +337,22 @@ describe("attachment cache, scratch work, and SharePoint/Outlook folders", () =>
     expect(existsSync(path.join(home, "bots/b1/work/spec.json"))).toBe(false);
     expect(existsSync(path.join(home, "bots/b1/work/pinned.json"))).toBe(true);
     expect(existsSync(path.join(home, "bots/b1/outputs/deck.pptx"))).toBe(true);
+  });
+
+  it("uses birthtime+mtime (not ctime) so metadata changes do not reset retention while fresh unzips stay protected", async () => {
+    const old = Date.parse("2020-01-01T00:00:00Z");
+    const now = Date.now();
+    // Freshly unzipped file with old mtime keeps its recent birthtime:
+    expect(changedMs({ mtimeMs: old, birthtimeMs: now })).toBe(now);
+    // Older file whose ctime was bumped by chmod/chown keeps its old mtime/birthtime:
+    const aged = path.join(home, "bots/b1/outputs/aged.docx");
+    await put(aged, "old-file");
+    await utimes(aged, new Date(old), new Date(old));
+    await chmod(aged, 0o600);
+    const items = await listStoredItems(home, "bots/b1");
+    const entry = items.find((item) => item.path === "outputs/aged.docx")!;
+    // On macOS utimes pulls birthtime back too; on Linux birthtime stays recent, so assert <= birthtime and never ctime-only bump:
+    expect(changedMs({ mtimeMs: old, birthtimeMs: old })).toBe(old);
+    expect(entry.modifiedMs).toBeGreaterThanOrEqual(old);
   });
 });

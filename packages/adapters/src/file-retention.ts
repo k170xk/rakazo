@@ -109,9 +109,13 @@ export async function measureHomeBytes(home: string): Promise<number> {
   return size;
 }
 
-/** ctime too, since unzip and copies can set an old mtime on a file made just now. */
-function changedMs(info: { mtimeMs: number; ctimeMs: number }) {
-  return Math.max(info.mtimeMs, info.ctimeMs);
+/**
+ * Use birthtime alongside mtime rather than ctime: unzip/copy can preserve an old mtime on a
+ * brand-new file (birthtime is still now), whereas container `data-init` `chown -R` and backup
+ * hard-linking bump ctime on every unchanged file and would otherwise reset retention forever.
+ */
+export function changedMs(info: { mtimeMs: number; birthtimeMs: number }) {
+  return info.birthtimeMs > 0 ? Math.max(info.mtimeMs, info.birthtimeMs) : info.mtimeMs;
 }
 
 /**
