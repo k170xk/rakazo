@@ -33,6 +33,7 @@ import {
   findVoiceCredential,
   findVoicePreference,
   IsolationError,
+  isIsolatedUser,
   lockSpaceSettings,
   newestVoiceCredentialOrder,
   Prisma,
@@ -633,10 +634,11 @@ export async function transcribeVoice(
 
 async function transcribeViaEvolve(
   deps: VoiceDeps,
-  actor: { email?: string },
+  actor: { userId?: string; email?: string },
   input: { audio: Uint8Array; mimeType: string; language?: string; signal?: AbortSignal },
 ): Promise<{ text: string } | null> {
   if (!deps.evolvePlugins) return null;
+  if (actor.userId && (await isIsolatedUser(deps.prisma, actor.userId))) return null;
   const email = actor.email?.trim().toLowerCase();
   if (!email) return null;
   const result = await callEvolveTranscribe(

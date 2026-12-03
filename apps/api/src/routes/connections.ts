@@ -21,6 +21,7 @@ import type { Prisma, PrismaClient } from "@rakazo/db";
 import {
   availableInSpace,
   IsolationError,
+  isIsolatedUser,
   ProviderTransactionBusyError,
   recordSecurityEvent,
   runProviderTransaction,
@@ -260,6 +261,7 @@ export function connectionsRoutes(ctx: RouterContext) {
   return {
     connections: {
       catalog: authed.connections.catalog.handler(async ({ context, input }) => {
+        if (await isIsolatedUser(deps.prisma, context.actor.userId)) return [];
         const adapterContext = connectionContext(
           context.actor,
           "connections.catalog",
@@ -306,6 +308,7 @@ export function connectionsRoutes(ctx: RouterContext) {
         );
       }),
       companyApps: authed.connections.companyApps.handler(async ({ context }) => {
+        if (await isIsolatedUser(deps.prisma, context.actor.userId)) return [];
         const admin = await isAdmin(deps, context.actor.userId);
         const policy = companyTools();
         const staffApps = policy.staffApps;

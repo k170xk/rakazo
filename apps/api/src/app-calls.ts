@@ -478,9 +478,12 @@ export function appCalls(deps: AppCallDeps) {
     const user = await system("read an app viewer's email for Evolve", () =>
       prisma.user.findUnique({
         where: { id: userId },
-        select: { email: true, emailVerified: true },
+        select: { email: true, emailVerified: true, isolated: true },
       }),
     );
+    if (user?.isolated) {
+      throw new AppCallError("Evolve data is not available for this account.", 403);
+    }
     const email = provenEmail(user);
     if (!email) throw new AppCallError("Evolve data needs an account with a verified email.", 403);
     const args = objectOf(request.args);

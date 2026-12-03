@@ -1,4 +1,5 @@
 import { readEvolveOwnProfile } from "@rakazo/adapters";
+import { isIsolatedUser } from "@rakazo/db";
 import { getLogger } from "@rakazo/logging";
 import type { RouterDeps } from "./router.js";
 
@@ -26,6 +27,7 @@ export async function syncEvolvePhoto(
 ): Promise<void> {
   const connection = deps.evolvePlugins;
   if (!connection) return;
+  if (await isIsolatedUser(deps.prisma, user.id)) return;
   if (user.image && !fromEvolve(user.image, connection.url)) return;
   const previous = lastChecked.get(user.id);
   if (previous !== undefined && now - previous < RECHECK_MS) return;

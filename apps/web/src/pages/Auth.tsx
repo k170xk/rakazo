@@ -469,7 +469,7 @@ export function AuthPage({ mode }: { mode: AuthMode }) {
                   <Trans>Continue with {reset.sso.name}</Trans>
                 </Button>
               ) : null}
-              {codeStep ? null : (
+              {codeStep || (mode === "in" && reset.signupsOpen === false) ? null : (
                 <p className="mt-8 text-muted-foreground">
                   {mode === "in" ? (
                     <>

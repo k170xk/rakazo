@@ -39,6 +39,7 @@ import {
 } from "@rakazo/contracts";
 import type { Prisma, PrismaClient } from "@rakazo/db";
 import {
+  isIsolatedUser,
   lockSpaceSettings,
   runAsSystem,
   runCodeKind,
@@ -212,7 +213,10 @@ export async function loadBotCommandEnvironment(
     select: { id: true, name: true, auth: true, ciphertext: true },
     orderBy: { name: "asc" },
   });
-  const company = await companyVaultRows(prisma, { auth: { path: ["type"], equals: "command" } });
+  const isolated = await isIsolatedUser(prisma, scope.userId);
+  const company = isolated
+    ? []
+    : await companyVaultRows(prisma, { auth: { path: ["type"], equals: "command" } });
   // The person's own variables come last, so one of theirs replaces the company's.
   const rows = [...unshadowed(company, own), ...own];
   const environment: Record<string, string> = {};
@@ -529,7 +533,10 @@ export async function findSiteLogin(prisma: PrismaClient, scope: BotSecretScope,
     select: metadata,
   });
   // The company's login for the site counts only when the person saved none of their own.
-  const rows = own.length > 0 ? own : await companyVaultRows(prisma, { origin });
+  const rows =
+    own.length > 0 || (await isIsolatedUser(prisma, scope.userId))
+      ? own
+      : await companyVaultRows(prisma, { origin });
   // A row saved before today's name or site rules can't be filled, so it doesn't count.
   const logins = rows.flatMap((row) => {
     try {
@@ -799,10 +806,13 @@ export async function listBotSecrets(
     select: { ...metadata, ...labels, id: true, ciphertext: true },
     orderBy: { name: "asc" },
   });
-  const company = unshadowed(await companyVaultRows(prisma), own).map((row) => ({
-    ...row,
-    company: true,
-  }));
+  const isolated = await isIsolatedUser(prisma, scope.userId);
+  const company = isolated
+    ? []
+    : unshadowed(await companyVaultRows(prisma), own).map((row) => ({
+        ...row,
+        company: true,
+      }));
   const rows: Array<(typeof own)[number] & { company?: boolean }> = [...own, ...company];
   return Promise.all(
     rows.map(async ({ id, ciphertext, title, note, company: fromCompany, ...row }) => {
@@ -1140,7 +1150,10 @@ export async function loadLoginPasswordRedactions(
     },
     select: { id: true, auth: true, ciphertext: true },
   });
-  const company = await companyVaultRows(prisma, { auth: { path: ["type"], equals: "login" } });
+  const isolated = await isIsolatedUser(prisma, scope.userId);
+  const company = isolated
+    ? []
+    : await companyVaultRows(prisma, { auth: { path: ["type"], equals: "login" } });
   const rows = [...own, ...company];
   const forms = new Set<string>();
   for (const row of rows) {

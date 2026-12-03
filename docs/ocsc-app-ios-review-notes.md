@@ -9,13 +9,13 @@ Keep real review credentials only in App Store Connect; do not commit them.
 
 Recorded on a physical iPhone. The recording must start at launch and show:
 
-- Sign-in through Evolve / Microsoft in the system authentication sheet
-- Opening a bot chat and sending a message
+- Sign-in with the isolated email/password review account on `computer.ocsc.me` (below the staff **Continue with Evolve** button)
+- Opening **Project Assistant (Demo)** or **Site Notes Helper (Demo)** and sending a message
+- Opening and sharing one of the fictional sample files (`Harbourfront-Footbridge-Checklist.md` or `Harbourfront-Site-Inspection-Notes.md`) via native Quick Look / share sheet
 - Attaching a photo (camera or library permission prompt)
-- Optional voice / microphone permission if voice is enabled for the review account
 - Optional notifications permission prompt (Enable notifications dialogue)
 - Account → Delete account entry point (do not complete deletion on the shared review account)
-- AI data-sharing consent: send a first message (or use voice) so the named-provider Allow / Not now dialogue appears; optionally open Account → AI data sharing and show Withdraw
+- AI data-sharing consent: send a first message so the named-provider Allow / Not now dialogue appears; optionally open Account → AI data sharing and show Withdraw
 
 ## 2. App purpose
 
@@ -28,22 +28,23 @@ OCSC Intelligence is the native iOS shell for the organisation’s private agent
 ## 3. Access instructions and test credentials
 
 1. Launch OCSC Intelligence.
-2. Sign in with the Evolve / Microsoft review account below.
-3. Open the review bot chat and send a short message.
-4. Attach an image from Photos when prompted.
-5. If offered, enable notifications from the in-app dialogue.
-6. On first AI action after a clean install (or after Account → AI data sharing → Withdraw all), confirm the named-provider consent dialogue (Allow / Not now) and the Account → AI data sharing controls.
-7. Open Account settings to confirm Delete account is available.
-8. Do not change production model routing, billing, or organisation settings.
+2. On the sign-in screen, staff use **Continue with Evolve**; for App Review, use the standard email and password fields directly underneath (**or sign in with email**) with the review credentials below (no MFA required).
+3. After sign-in, the account opens in its private **Personal** workspace with two fictional demo assistants (**Project Assistant (Demo)** and **Site Notes Helper (Demo)**) and two fictional sample files (`Harbourfront-Footbridge-Checklist.md` and `Harbourfront-Site-Inspection-Notes.md`).
+4. Open **Project Assistant (Demo)** and send a short message (for example, "Summarise the sample footbridge checklist"). On the first AI request after a clean install (or after Account → AI data sharing → Withdraw all), confirm the named-provider consent dialogue (**Allow** / **Not now**).
+5. Tap the attached sample file (`Harbourfront-Footbridge-Checklist.md`) to test native file viewing and sharing (`NativeFiles` Quick Look / share sheet).
+6. Attach an image from the camera or photo library when prompted.
+7. If offered, enable notifications from the in-app dialogue.
+8. Open **Account** settings to confirm **AI data sharing** withdrawal and **Delete account** are available.
+9. Do not complete account deletion unless you want the review account removed; if tested, let us know or we will re-provision it cleanly.
 
 **Test account**
 
-- Username: `[review email — store only in App Store Connect]`
+- Username: `[review email — e.g. app-review@ocsc.me; enter real value in App Store Connect only]`
 - Password: `[review password — store only in App Store Connect]`
-- Notes: Account remains active through `[date at least 2 weeks after submission]`. Billing is disabled on this deployment. Sign-in is Evolve Microsoft SSO only.
+- Notes: Pre-provisioned isolated review account with zero access to internal OCSC / Evolve data, capped monthly AI spend, and fictional demo workspace content. Account remains active through `[date at least 2 weeks after submission]`. Billing is disabled and public sign-ups are closed (`SIGNUPS_ENABLED=false`). Staff sign in via Evolve Microsoft SSO; the email/password form is available on the same screen for the review account.
 
 **Feature flags / gated features**
-No review-only bait-and-switch flags. Any remote configuration that changes user-visible features for this build must be reachable by the review account and listed here before submission.
+No review-only bait-and-switch flags. The isolated review account runs the same production app UI against `https://computer.ocsc.me` with server-enforced isolation from internal company/Evolve data and capped usage. Any remote configuration that changes user-visible features for this build must be reachable by the review account and listed here before submission.
 
 ## 4. External services
 

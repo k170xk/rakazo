@@ -12,7 +12,7 @@ import type { EvolveReferences, EvolveReferenceTabs } from "@rakazo/contracts";
 import { evolvePersonCvText } from "@rakazo/contracts";
 import { IsolationError } from "@rakazo/db";
 import { getLogger } from "@rakazo/logging";
-import { actorEmail } from "./bots.js";
+import { evolveActorEmail } from "./bots.js";
 import type { RouterContext } from "./context.js";
 
 /**
@@ -20,13 +20,13 @@ import type { RouterContext } from "./context.js";
  * client sent is replaced, so the model only ever sees what Evolve holds.
  */
 export async function withEvolvePeopleCvs(
-  deps: Parameters<typeof actorEmail>[0],
-  actor: Parameters<typeof actorEmail>[1],
+  deps: Parameters<typeof evolveActorEmail>[0],
+  actor: Parameters<typeof evolveActorEmail>[1],
   references: EvolveReferences | undefined,
 ): Promise<EvolveReferences | undefined> {
   if (!references?.people.length) return references;
   const people = references.people.map(({ cv: _cv, ...person }) => person);
-  const email = await actorEmail(deps, actor);
+  const email = await evolveActorEmail(deps, actor);
   if (!deps.evolvePlugins || !email) {
     throw new ORPCError("BAD_REQUEST", { message: "Evolve is not linked to this server." });
   }
@@ -56,13 +56,13 @@ const UNAVAILABLE: EvolveReferenceTabs = { available: false, people: false, exem
 export function evolveReferencesRoutes(ctx: RouterContext) {
   const { deps, repos, authed } = ctx;
 
-  async function connectionFor(actor: Parameters<typeof actorEmail>[1]) {
-    const email = await actorEmail(deps, actor);
+  async function connectionFor(actor: Parameters<typeof evolveActorEmail>[1]) {
+    const email = await evolveActorEmail(deps, actor);
     if (!deps.evolvePlugins || !email) return null;
     return { connection: deps.evolvePlugins, email };
   }
 
-  async function required(actor: Parameters<typeof actorEmail>[1]) {
+  async function required(actor: Parameters<typeof evolveActorEmail>[1]) {
     const linked = await connectionFor(actor);
     if (!linked) {
       throw new ORPCError("BAD_REQUEST", { message: "Evolve is not linked to this server." });

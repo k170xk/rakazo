@@ -1,6 +1,26 @@
 import { randomBytes } from "node:crypto";
 import { signupPolicyFromEnv } from "@rakazo/core";
 import type { PrismaClient } from "./client.js";
+import { runAsSystem } from "./row-security.js";
+
+/**
+ * True when an account is marked isolated (for example an App Review demo account) and must
+ * never reach Evolve, company skills, company vault items, company apps, or admin controls.
+ */
+export async function isIsolatedUser(
+  prisma: Pick<PrismaClient, "user"> | { user?: { findUnique?: unknown } },
+  userId: string,
+): Promise<boolean> {
+  const findUnique = (prisma as Partial<Pick<PrismaClient, "user">>).user?.findUnique;
+  if (typeof findUnique !== "function") return false;
+  const row = await runAsSystem("check whether user is isolated", () =>
+    (prisma as Pick<PrismaClient, "user">).user.findUnique({
+      where: { id: userId },
+      select: { isolated: true },
+    }),
+  );
+  return row?.isolated === true;
+}
 
 export interface SignupPolicyEnv {
   signupsEnabled: string | undefined;
@@ -135,10 +155,10 @@ export async function ensureCompanyWorkspace(
   });
 }
 
-/** Provision Personal (and OCSC when configured). Signup never grants deployment administration. */
+/** Provision Personal (and OCSC when configured, except for isolated accounts). Signup never grants deployment administration. */
 export async function bootstrapUserSpace(
   prisma: PrismaClient,
-  user: { id: string },
+  user: { id: string; isolated?: boolean },
   env: SignupPolicyEnv,
 ): Promise<{ spaceId: string }> {
   // Concurrent bootstraps for the same user (e.g. overlapping first phone inbounds) share the slug.
@@ -160,8 +180,9 @@ export async function bootstrapUserSpace(
     },
     update: {},
   });
+  const isolated = user.isolated ?? (await isIsolatedUser(prisma, user.id));
   const companyName = env.companyWorkspace?.trim();
-  if (companyName) {
+  if (companyName && !isolated) {
     const companySpaceId = await ensureCompanyWorkspace(prisma, user.id, companyName);
     return { spaceId: companySpaceId };
   }

@@ -14,7 +14,8 @@ This report does not change App Store Connect or production services.
 
 - [GUIDELINE 2.1] New-submission review notes incomplete until credentials and device recording exist
   - Draft: `docs/ocsc-app-ios-review-notes.md`
-  - Fix: Create a durable review Microsoft/Evolve account, record the physical-device demo, paste the URL and credentials into App Store Connect only
+  - Isolated review account support is implemented (`User.isolated`, server-side API + worker isolation guards, `AUTH_PASSWORD_ENABLED=true` with `SIGNUPS_ENABLED=false`, and idempotent CLI `apps/api/src/cli/provision-review-account.ts` seeding fictional demo bots/files)
+  - Operator step: deploy to `computer.ocsc.me`, set `AUTH_PASSWORD_ENABLED=true` (keeping `SIGNUPS_ENABLED=false`), run `provision-review-account` with a generated password, verify on a physical iPhone, record the demo, and enter the credentials solely in App Store Connect
 
 ### Warnings
 
@@ -23,8 +24,8 @@ This report does not change App Store Connect or production services.
   - Emphasise these in review notes and the screen recording
 
 - [GUIDELINE 4.8] Sign in with Apple
-  - Live auth capabilities show Evolve Microsoft SSO only (`passwordAuth: false`, no Google/Facebook social list)
-  - SIWA is not required while only organisation Microsoft SSO is offered. Re-check if consumer social logins are added
+  - Live auth offers first-party email/password sign-in (with public sign-ups closed) plus organisation Evolve Microsoft SSO — no consumer third-party social login (Google/Facebook/etc.)
+  - SIWA is not required when offering first-party email/password plus enterprise SSO. Re-check if consumer social logins are added
 
 - [GUIDELINE 3.1.1] In-app purchase / Stripe digital goods
   - Live capabilities report `billing: false` for this deployment — current risk is low

@@ -60,6 +60,7 @@ import {
   expireComputerExecutionLeases,
   InstructionConflictError,
   IsolationError,
+  isIsolatedUser,
   listGroupPeople,
   recordComputerRunEnd,
   recordSecurityEvent,
@@ -77,8 +78,8 @@ import { requireCompanyFeature } from "../company-admin.js";
 import { requireIdentityConfirmation } from "../identity-confirmation.js";
 import type { RouterDeps } from "../router.js";
 import { loadMessagePage } from "../thread-message-pages.js";
-import { openEvolveContract } from "./evolve-contracts.js";
 import type { RouterContext } from "./context.js";
+import { openEvolveContract } from "./evolve-contracts.js";
 import {
   computerContext,
   isRecordNotFound,
@@ -257,17 +258,25 @@ export function botIntroPrompt(input: {
  * asks what the bot is for. The executor limits the "created" trigger to that question and the
  * bot's own profile, and answering resumes the run as the user's turn.
  */
-export async function actorEmail(deps: RouterDeps, actor: Actor): Promise<string | null> {
+/**
+ * Verified email for outbound Evolve requests, returning null for isolated non-staff accounts
+ * (e.g. App Review demo accounts) so they can never query Evolve or staff directories.
+ */
+export async function evolveActorEmail(deps: RouterDeps, actor: Actor): Promise<string | null> {
   const user = await deps.prisma.user.findUnique({
     where: { id: actor.userId },
-    select: { email: true, emailVerified: true },
+    select: { email: true, emailVerified: true, isolated: true },
   });
+  if (user?.isolated) return null;
   return provenEmail(user);
 }
 
+/** @deprecated Prefer `evolveActorEmail`; kept as an alias that enforces the same isolation gate. */
+export const actorEmail = evolveActorEmail;
+
 /** The Evolve assistant a new bot starts from, checked against what this person may open. */
 export async function evolveAssistantFor(deps: RouterDeps, actor: Actor, id: string) {
-  const email = await actorEmail(deps, actor);
+  const email = await evolveActorEmail(deps, actor);
   if (!deps.evolvePlugins || !email) {
     throw new ORPCError("BAD_REQUEST", { message: "Evolve is not linked to this server." });
   }
@@ -348,7 +357,7 @@ export function botsRoutes(ctx: RouterContext) {
         return found;
       }),
       evolveAssistants: authed.bots.evolveAssistants.handler(async ({ context }) => {
-        const email = await actorEmail(deps, context.actor);
+        const email = await evolveActorEmail(deps, context.actor);
         if (!deps.evolvePlugins || !email) return [];
         try {
           const assistants = await listEvolveAssistants(deps.evolvePlugins, email, {
@@ -954,14 +963,15 @@ export function botsRoutes(ctx: RouterContext) {
         await forgetBotSecret(deps.prisma, vaultScope(context.actor, input.scope), input.name);
         return { ok: true as const };
       }),
-      company: authed.vault.company.handler(async () =>
-        (await companyVaultRows(deps.prisma)).map((row) => ({
+      company: authed.vault.company.handler(async ({ context }) => {
+        if (await isIsolatedUser(deps.prisma, context.actor.userId)) return [];
+        return (await companyVaultRows(deps.prisma)).map((row) => ({
           title: row.title || (URL.canParse(row.origin) ? new URL(row.origin).host : row.name),
           origin: row.origin,
           type: BotSecretAuth.safeParse(row.auth).data?.type ?? "",
           note: row.note,
-        })),
-      ),
+        }));
+      }),
     },
     botSecrets: {
       list: authed.botSecrets.list.handler(async ({ context, input }) => {

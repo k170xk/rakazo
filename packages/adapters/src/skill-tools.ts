@@ -87,7 +87,9 @@ export function builtinAgentSkillRecords(
  */
 export function companyAgentSkillRecords(
   assistantId?: string | null,
+  options?: { isolated?: boolean },
 ): Array<SkillRecord & { id: string }> {
+  if (options?.isolated) return [];
   const all = companySkills();
   if (all.length === 0) return [];
   const config = companyAssistantConfig(assistantId);
@@ -111,10 +113,11 @@ export function companyAgentSkillRecords(
 /** All built-in and company skills available to a run without loading personal owner skills. */
 export function sharedAgentSkillRecords(
   assistantId?: string | null,
+  options?: { isolated?: boolean },
 ): Array<SkillRecord & { id: string }> {
   return mergeBuiltinSkills(
     builtinAgentSkillRecords(assistantId),
-    companyAgentSkillRecords(assistantId),
+    companyAgentSkillRecords(assistantId, options),
   );
 }
 
@@ -125,11 +128,12 @@ export function sharedAgentSkillRecords(
 export function applyAssistantSkillPolicy(
   loaded: readonly (SkillRecord & { id: string })[],
   assistantId?: string | null,
+  options?: { isolated?: boolean },
 ): Array<SkillRecord & { id: string }> {
   const userAndPlugin = loaded.filter(
     (skill) => skill.source !== "builtin" && skill.source !== "company",
   );
-  const company = companyAgentSkillRecords(assistantId);
+  const company = companyAgentSkillRecords(assistantId, options);
   const nonBuiltin = mergeBuiltinSkills(userAndPlugin, company);
   return mergeBuiltinSkills(builtinAgentSkillRecords(assistantId), nonBuiltin);
 }
@@ -140,7 +144,9 @@ export function applyAssistantSkillPolicy(
  */
 export function resolveAssistantRequiredSkills(
   assistantId: string | null | undefined,
+  options?: { isolated?: boolean },
 ): Array<SkillRecord & { id: string }> {
+  if (options?.isolated) return [];
   const config = companyAssistantConfig(assistantId);
   const required = (config?.skills ?? []).filter((entry) => entry.mode === "required");
   if (required.length === 0) return [];
@@ -246,7 +252,7 @@ const SHARED_SKILL_ERROR =
 export async function listAgentSkillRecords(
   prisma: PrismaClient,
   owner: SkillOwner,
-  options?: { assistantId?: string | null },
+  options?: { assistantId?: string | null; isolated?: boolean },
 ): Promise<Array<SkillRecord & { id: string }>> {
   const rows = await prisma.agentSkill.findMany({
     where: availableInSpace(owner),
@@ -254,7 +260,7 @@ export async function listAgentSkillRecords(
     omit: { files: true },
     orderBy: [{ name: "asc" }, { id: "asc" }],
   });
-  const company = companyAgentSkillRecords(options?.assistantId);
+  const company = companyAgentSkillRecords(options?.assistantId, options);
   const nonBuiltin = mergeBuiltinSkills(rows.map(toRecord), company);
   return mergeBuiltinSkills(builtinAgentSkillRecords(options?.assistantId), nonBuiltin);
 }
@@ -263,10 +269,10 @@ async function findOwnedSkill(
   prisma: PrismaClient,
   owner: SkillOwner,
   input: { skillId?: string; name?: string },
-  options?: { assistantId?: string | null; nonOwnerChatRun?: boolean },
+  options?: { assistantId?: string | null; nonOwnerChatRun?: boolean; isolated?: boolean },
 ): Promise<(SkillRecord & { id: string }) | null> {
   const skills = options?.nonOwnerChatRun
-    ? sharedAgentSkillRecords(options?.assistantId)
+    ? sharedAgentSkillRecords(options?.assistantId, options)
     : await listAgentSkillRecords(prisma, owner, options);
   if (input.skillId) {
     return skills.find((skill) => skill.id === input.skillId) ?? null;
@@ -289,7 +295,7 @@ export async function skillReadFromTool(
   prisma: PrismaClient,
   owner: SkillOwner,
   input: { name?: string; skillId?: string; file?: string },
-  options?: { assistantId?: string | null; nonOwnerChatRun?: boolean },
+  options?: { assistantId?: string | null; nonOwnerChatRun?: boolean; isolated?: boolean },
 ): Promise<Record<string, unknown>> {
   const skill = await findOwnedSkill(prisma, owner, input, options);
   if (!skill) return { error: "Skill not found." };

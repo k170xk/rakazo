@@ -8,7 +8,7 @@ import {
   submitLearningQuiz,
 } from "@rakazo/adapters";
 import { getLogger } from "@rakazo/logging";
-import { actorEmail } from "./bots.js";
+import { evolveActorEmail } from "./bots.js";
 import type { RouterContext } from "./context.js";
 
 /**
@@ -18,8 +18,8 @@ import type { RouterContext } from "./context.js";
 export function evolveLearningRoutes(ctx: RouterContext) {
   const { deps, authed } = ctx;
 
-  async function linked(actor: Parameters<typeof actorEmail>[1]) {
-    const email = await actorEmail(deps, actor);
+  async function linked(actor: Parameters<typeof evolveActorEmail>[1]) {
+    const email = await evolveActorEmail(deps, actor);
     if (!deps.evolvePlugins || !email) {
       throw new ORPCError("BAD_REQUEST", { message: "Evolve is not linked to this server." });
     }
@@ -85,7 +85,7 @@ export function evolveLearningRoutes(ctx: RouterContext) {
     evolveTools: {
       catalogue: authed.evolveTools.catalogue.handler(async ({ context }) => {
         const health = deps.evolveTools?.health();
-        const email = await actorEmail(deps, context.actor);
+        const email = await evolveActorEmail(deps, context.actor);
         if (!health || !deps.evolvePlugins || !email) {
           return { status: "not-configured" as const, tools: [] };
         }

@@ -40,7 +40,7 @@ import { getLogger } from "@rakazo/logging";
 import { requireAdmin } from "./admins.js";
 import { resolveSkillContent } from "./agent-skills.js";
 import type { RouterDeps } from "./router.js";
-import { actorEmail } from "./routes/bots.js";
+import { evolveActorEmail } from "./routes/bots.js";
 
 const MAX_COMPANY_SKILLS = 100;
 
@@ -77,7 +77,7 @@ async function callEvolveAsAdmin(
   options?: { timeoutMs?: number },
 ): Promise<unknown> {
   await requireAdmin(deps, actor.userId);
-  const email = await actorEmail(deps, actor);
+  const email = await evolveActorEmail(deps, actor);
   if (!deps.evolvePlugins || !email) {
     throw new ORPCError("BAD_REQUEST", { message: "Evolve is not linked to this server." });
   }

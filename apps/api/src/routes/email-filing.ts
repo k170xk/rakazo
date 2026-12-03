@@ -42,7 +42,7 @@ import type { Prisma } from "@rakazo/db";
 import { IsolationError, recordAuditEvent, runAsTenant } from "@rakazo/db";
 import { getLogger } from "@rakazo/logging";
 import { companyFeatureOnFor, requireCompanyFeature } from "../company-admin.js";
-import { actorEmail } from "./bots.js";
+import { evolveActorEmail } from "./bots.js";
 import type { RouterContext } from "./context.js";
 
 type BatchRow = {
@@ -169,7 +169,7 @@ export function emailFilingRoutes(ctx: RouterContext) {
   };
 
   const evolve = async (actor: Actor) => {
-    const email = await actorEmail(deps, actor);
+    const email = await evolveActorEmail(deps, actor);
     if (!deps.evolvePlugins || !email) {
       throw new ORPCError("BAD_REQUEST", { message: "Evolve projects are not available to you." });
     }

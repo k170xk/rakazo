@@ -271,6 +271,7 @@ export const taskTools: ToolHandlers = {
       {
         assistantId: ctx.bot.evolveAssistantId,
         nonOwnerChatRun: ctx.source.messagingChannelRun,
+        isolated: ctx.ownerIsolated,
       },
     );
   },

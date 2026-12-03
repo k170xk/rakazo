@@ -43,6 +43,7 @@ import {
   availableInSpace,
   effectiveMemoryScope,
   groupHasColleagues,
+  isIsolatedUser,
   isPartialReplyClientNonce,
   isTooManyDatabaseConnections,
   loadRunHistoryMessages,
@@ -83,6 +84,7 @@ import {
 } from "./chat-file-search.js";
 import { cloudAgentsEnabled } from "./cloud-agent-factory.js";
 import {
+  applyIsolatedFeaturePolicy,
   companyAssistantConfig,
   companyAssistantModel,
   companyFeatures,
@@ -757,10 +759,14 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
           deps.prisma.taughtSkill.findMany({
             where: { botId: run.botId, spaceId: run.spaceId, status: "saved" },
           }),
-          listAgentSkillRecords(deps.prisma, {
-            spaceId: run.spaceId,
-            userId: run.userId,
-          }),
+          listAgentSkillRecords(
+            deps.prisma,
+            {
+              spaceId: run.spaceId,
+              userId: run.userId,
+            },
+            { isolated: await isIsolatedUser(deps.prisma, run.userId) },
+          ),
           loadBotCommandEnvironment(deps.prisma, deps.secretStore, run),
           loadLoginPasswordRedactions(deps.prisma, deps.secretStore, run),
           deps.paymentWallet ? loadPurchaseRedactions(deps, run) : [],
@@ -785,7 +791,10 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
                 sourceClientNonce: messagingSource?.clientNonce,
               }))
             : false);
-        const ownerAccess = await computerAccessFor(deps.prisma, bot.userId);
+        const ownerIsolated = await isIsolatedUser(deps.prisma, run.userId);
+        const ownerAccess = ownerIsolated
+          ? "none"
+          : await computerAccessFor(deps.prisma, bot.userId);
         const sharedConversation = sharedConversationRun({
           colleagueTurn: nonOwnerChatRun,
           groupHasColleagues: thread.groupId
@@ -882,8 +891,11 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
         deps.shutdownSignal?.addEventListener("abort", onShutdown);
         detachShutdown = () => deps.shutdownSignal?.removeEventListener("abort", onShutdown);
         // Admins keep every app and switch so they can try one before staff see it.
-        const ownerAdmin = await isDeploymentAdmin(deps.prisma, run.userId);
-        const ownerFeatures = companyFeaturesFor(run.userId, ownerAdmin);
+        const ownerAdmin = ownerIsolated ? false : await isDeploymentAdmin(deps.prisma, run.userId);
+        const rawOwnerFeatures = companyFeaturesFor(run.userId, ownerAdmin);
+        const ownerFeatures = ownerIsolated
+          ? applyIsolatedFeaturePolicy(rawOwnerFeatures)
+          : rawOwnerFeatures;
         const appPolicy = companyTools();
         const ownerMayUse = (connection: { connectorId: string; provider: string }) =>
           !COMPANY_APP_CONNECTORS.includes(connection.connectorId) ||
@@ -1197,9 +1209,16 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
         if (bot.evolveAssistantId) {
           const people = await deps.prisma.user.findMany({
             where: { id: { in: [...new Set([bot.userId, run.userId])] } },
-            select: { email: true, emailVerified: true },
+            select: { email: true, emailVerified: true, isolated: true },
           });
           for (const person of people) {
+            if (person.isolated) {
+              await failRunBeforeModel(
+                "That Evolve assistant is not available for this account.",
+                true,
+              );
+              return;
+            }
             const denied = await evolveAssistantAccessError(
               deps.evolvePlugins,
               provenEmail(person),
@@ -1843,7 +1862,8 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
             userComputer: userComputer === "connected",
             userComputerScreen,
             // The document runners keep the file tools and ocsc when company computers are off.
-            computersEnabled: companyFeatures().computers || computerAccess !== "none",
+            computersEnabled:
+              !ownerIsolated && (companyFeatures().computers || computerAccess !== "none"),
             computerAccess,
             documentsApart: documentsApart && Boolean(runToolRunner),
             conversationFiles: conversationFiles.size > 0,
@@ -1852,11 +1872,14 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
             connectedAppsEnabled: ownerFeatures.connectedApps,
             mcpServersEnabled: ownerFeatures.mcpServers,
             routinesEnabled: ownerFeatures.routines,
-            evolvePluginsEnabled: Boolean(deps.evolvePlugins) && ownerFeatures.evolvePlugins,
-            evolveKnowledgeEnabled: Boolean(deps.evolvePlugins && bot.evolveAssistantId),
-            evolveInfographicsEnabled: Boolean(deps.evolvePlugins),
-            evolveProfileEnabled: Boolean(deps.evolvePlugins),
+            evolvePluginsEnabled:
+              !ownerIsolated && Boolean(deps.evolvePlugins) && ownerFeatures.evolvePlugins,
+            evolveKnowledgeEnabled:
+              !ownerIsolated && Boolean(deps.evolvePlugins && bot.evolveAssistantId),
+            evolveInfographicsEnabled: !ownerIsolated && Boolean(deps.evolvePlugins),
+            evolveProfileEnabled: !ownerIsolated && Boolean(deps.evolvePlugins),
             pluginBranchImportEnabled:
+              !ownerIsolated &&
               Boolean(deps.evolvePlugins?.repo) &&
               ownerFeatures.cursorAgents &&
               cloudAgentsEnabled(cloudAgent, run.spaceId, ownerFeatures.cursorAgents),
@@ -2060,6 +2083,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
           providers: { web, mediaGeneration, browser, cloudAgent },
           run,
           runId,
+          ownerIsolated,
           workerId,
           fence,
           attempt,
@@ -2153,13 +2177,16 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
             : "No plugins are connected yet.";
         const runSavedSkills = nonOwnerChatRun ? [] : savedSkills;
         const runAgentSkills = nonOwnerChatRun
-          ? sharedAgentSkillRecords(bot.evolveAssistantId)
-          : applyAssistantSkillPolicy(agentSkills, bot.evolveAssistantId);
+          ? sharedAgentSkillRecords(bot.evolveAssistantId, { isolated: ownerIsolated })
+          : applyAssistantSkillPolicy(agentSkills, bot.evolveAssistantId, {
+              isolated: ownerIsolated,
+            });
         const requiredSkillsInstruction = formatRequiredSkillsInstruction(
-          resolveAssistantRequiredSkills(bot.evolveAssistantId),
+          resolveAssistantRequiredSkills(bot.evolveAssistantId, { isolated: ownerIsolated }),
         );
-        const assistantStandingInstructions =
-          assistantConfig?.standingInstructions?.trim() || undefined;
+        const assistantStandingInstructions = ownerIsolated
+          ? undefined
+          : assistantConfig?.standingInstructions?.trim() || undefined;
         const taughtSkillIndex = runSavedSkills.slice(0, 20);
         const taughtSkillsLine =
           taughtSkillIndex.length > 0
@@ -2221,17 +2248,19 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
         try {
           const owner = await deps.prisma.user.findUnique({
             where: { id: run.userId },
-            select: { timezone: true, email: true, emailVerified: true },
+            select: { timezone: true, email: true, emailVerified: true, isolated: true },
           });
           userTimeZone = owner?.timezone;
-          ownerEmail = provenEmail(owner) ?? undefined;
+          ownerEmail =
+            ownerIsolated || owner?.isolated ? undefined : (provenEmail(owner) ?? undefined);
         } catch {
           // Timezone is optional context; a lookup failure must not prevent a run.
         }
-        // The owner's Evolve CV; a colleague's or outside chat's turn must not see it.
-        const personContext = nonOwnerChatRun
-          ? undefined
-          : await evolvePersonContext(deps.evolvePlugins, ownerEmail);
+        // The owner's Evolve CV; a colleague's, outside chat's, or isolated turn must not see it.
+        const personContext =
+          nonOwnerChatRun || ownerIsolated || !ownerEmail
+            ? undefined
+            : await evolvePersonContext(deps.evolvePlugins, ownerEmail);
         let lateRoutineNote: string | undefined;
         const lateSince = current.lateSince ?? firstLateSince;
         if (lateSince && run.routineId) {

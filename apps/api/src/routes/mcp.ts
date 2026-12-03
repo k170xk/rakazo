@@ -29,6 +29,7 @@ import {
   AVAILABILITY_SELECT,
   availableInSpace,
   IsolationError,
+  isIsolatedUser,
   itemSecretIn,
   spaceAvailability,
 } from "@rakazo/db";
@@ -91,6 +92,10 @@ export function mcpRoutes(ctx: RouterContext) {
   const pluginMarketplace = createPluginMarketplace(deps.pluginMarketplaceRead);
   /** With custom MCP servers off, staff still connect the company's own MCP apps. */
   const requireMcpServers = async (actor: Actor, ...endpoints: Array<string | null>) => {
+    if (await isIsolatedUser(deps.prisma, actor.userId)) {
+      await requireCompanyFeature(deps, actor, "mcpServers");
+      return;
+    }
     const companyApp = (allowed: string[]) =>
       endpoints.every((endpoint) => endpoint && allowed.includes(endpoint));
     if (companyApp(companyMcpEndpointsFor(companyTools(), actor.userId))) return;
@@ -159,6 +164,9 @@ export function mcpRoutes(ctx: RouterContext) {
           ...catalog.entries.filter((entry) => !reviewed.has(entry.installedSource)),
         ].sort(comparePlugins);
         if (admin && !input.staffView) return { ...catalog, entries };
+        if (await isIsolatedUser(deps.prisma, context.actor.userId)) {
+          return { ...catalog, entries: [] };
+        }
         // Skill packs stay under the staff skills switch; plugins that add an app need a grant.
         const policy = companyTools();
         return {
@@ -199,6 +207,9 @@ export function mcpRoutes(ctx: RouterContext) {
         }));
       }),
       catalogSearch: authed.capabilities.catalogSearch.handler(async ({ context, input }) => {
+        if (await isIsolatedUser(deps.prisma, context.actor.userId)) {
+          return { enabled: false, configured: false, results: [] };
+        }
         const baseUrl =
           deps.env.integrationsCatalogUrl ??
           (input.usePublicCatalog ? "https://integrations.sh" : undefined);
@@ -453,6 +464,9 @@ export function mcpRoutes(ctx: RouterContext) {
         return { ok: true as const };
       }),
       pluginParts: authed.capabilities.pluginParts.handler(async ({ context, input }) => {
+        if (await isIsolatedUser(deps.prisma, context.actor.userId)) {
+          await requireCompanyFeature(deps, context.actor, "plugins");
+        }
         const notify: Array<{ threadId: string; seq: number }> = [];
         const policy = companyTools();
         const install = await setPluginParts(

@@ -1,6 +1,6 @@
 import { ORPCError } from "@orpc/server";
 import { drawAppIconLater } from "@rakazo/adapters";
-import { AppHistoryError, isAppDataError } from "@rakazo/db";
+import { AppHistoryError, isAppDataError, isIsolatedUser } from "@rakazo/db";
 import { AppAskError } from "../app-ask.js";
 import { WorkspaceRefused } from "../app-workspaces.js";
 import {
@@ -40,7 +40,7 @@ import {
   WorkbookImportError,
   writeAppDossier,
 } from "../apps.js";
-import { actorEmail } from "./bots.js";
+import { evolveActorEmail } from "./bots.js";
 import type { RouterContext } from "./context.js";
 
 /** A refused write (a bad value, a missing row or table) is the caller's to fix, not a crash. */
@@ -72,25 +72,35 @@ export function appsRoutes(ctx: RouterContext) {
   // A new app gets its OCSC icon drawn in the background; the person does not wait for it.
   const drawIcon =
     (actor: { userId: string }) => (app: { pageId: string; title: string; subject?: string }) =>
-      void drawAppIconLater(
-        { prisma: db, connection: deps.evolvePlugins ?? null },
-        { pageId: app.pageId, userId: actor.userId, title: app.title, subject: app.subject },
-      );
+      void isIsolatedUser(db, actor.userId).then((isolated) => {
+        if (isolated) return;
+        return drawAppIconLater(
+          { prisma: db, connection: deps.evolvePlugins ?? null },
+          { pageId: app.pageId, userId: actor.userId, title: app.title, subject: app.subject },
+        );
+      });
   return {
     apps: {
-      evolvePublication: authed.apps.evolvePublication.handler(({ context, input }) =>
-        getEvolvePublication(db, context.actor, deps.evolvePlugins ?? null, input.pageId),
-      ),
+      evolvePublication: authed.apps.evolvePublication.handler(async ({ context, input }) => {
+        const isolated = await isIsolatedUser(db, context.actor.userId);
+        return getEvolvePublication(
+          db,
+          context.actor,
+          isolated ? null : (deps.evolvePlugins ?? null),
+          input.pageId,
+        );
+      }),
       publishToEvolve: authed.apps.publishToEvolve.handler(async ({ context, input }) =>
-        refusals(async () =>
-          publishAppToEvolve(
+        refusals(async () => {
+          const email = await evolveActorEmail(deps, context.actor);
+          return publishAppToEvolve(
             db,
             context.actor,
-            deps.evolvePlugins ?? null,
-            await actorEmail(deps, context.actor),
+            email ? (deps.evolvePlugins ?? null) : null,
+            email,
             input,
-          ),
-        ),
+          );
+        }),
       ),
       saveBrief: authed.apps.saveBrief.handler(({ context, input }) =>
         saveAppBrief(db, context.actor, input),
@@ -114,10 +124,12 @@ export function appsRoutes(ctx: RouterContext) {
         getAppProblems(db, context.actor, input.pageId),
       ),
       redrawIcon: authed.apps.redrawIcon.handler(async ({ context, input }) => {
-        const icon = await redrawAppIcon(db, context.actor, deps.evolvePlugins ?? null, input);
+        const isolated = await isIsolatedUser(db, context.actor.userId);
+        const connection = isolated ? null : (deps.evolvePlugins ?? null);
+        const icon = await redrawAppIcon(db, context.actor, connection, input);
         if (!icon)
           throw new ORPCError("SERVICE_UNAVAILABLE", {
-            message: deps.evolvePlugins
+            message: connection
               ? "The icon could not be drawn. Try again in a moment."
               : "Icons are drawn through Evolve, which is not linked to this server.",
           });

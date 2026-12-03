@@ -13,7 +13,7 @@ vi.mock("@rakazo/adapters", () => ({ callEvolveDocumentLibrary, EvolvePluginsErr
 const setCompanyTools = vi.fn();
 vi.mock("./company-admin.js", () => ({ setCompanyTools }));
 vi.mock("./routes/bots.js", () => ({
-  actorEmail: async () => "keith@ocsc.co.uk",
+  evolveActorEmail: async () => "keith@ocsc.co.uk",
 }));
 
 const { listLibraryDocuments, setDefaultLibraryTemplate, setLibraryDocumentAccess } = await import(

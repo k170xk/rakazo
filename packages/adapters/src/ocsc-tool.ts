@@ -1,6 +1,6 @@
 import { provenEmail } from "@rakazo/core";
 import type { PrismaClient } from "@rakazo/db";
-import { runAsSystem } from "@rakazo/db";
+import { isIsolatedUser, runAsSystem } from "@rakazo/db";
 import { getLogger } from "@rakazo/logging";
 import { companyTools } from "./company-policy.js";
 import type { FamilyVersion } from "./document-versions.js";
@@ -212,6 +212,7 @@ async function libraryTemplate(
   connection: EvolvePluginsConnection,
   id: string,
 ): Promise<LibraryTemplate | null> {
+  if (ctx.ownerIsolated || (await isIsolatedUser(ctx.deps.prisma, ctx.run.userId))) return null;
   const cached = libraryTemplates.get(id);
   const age = cached ? Date.now() - cached.at : Number.POSITIVE_INFINITY;
   if (cached && age < (cached.template ? LIBRARY_TEMPLATE_TTL_MS : LIBRARY_TEMPLATE_MISS_TTL_MS))
@@ -221,9 +222,10 @@ async function libraryTemplate(
     const user = await runAsSystem("read the run owner's email", () =>
       ctx.deps.prisma.user.findUnique({
         where: { id: ctx.run.userId },
-        select: { email: true, emailVerified: true },
+        select: { email: true, emailVerified: true, isolated: true },
       }),
     );
+    if (user?.isolated) return null;
     const email = provenEmail(user);
     if (email) {
       const found = await callEvolveDocumentLibrary<{ title?: unknown; fileUrl?: unknown }>(

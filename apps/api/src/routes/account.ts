@@ -23,6 +23,7 @@ import {
   findModelCredential,
   findModelCredentialById,
   getOrCreateNotificationPreferences,
+  isIsolatedUser,
   listApprovalRules,
   listAuditEvents,
   listVoicePreferences,
@@ -735,9 +736,12 @@ export function accountRoutes(ctx: RouterContext) {
         listVoiceCatalog({ allowPrivateEndpoint: deps.env?.mcpAllowPrivateEndpoint }),
       ),
       status: authed.voice.status.handler(async ({ context, input }) => {
-        const found = await effectiveVoiceCredential(deps, context.actor, undefined, input?.scope);
+        const [found, isolated] = await Promise.all([
+          effectiveVoiceCredential(deps, context.actor, undefined, input?.scope),
+          isIsolatedUser(deps.prisma, context.actor.userId),
+        ]);
         return toVoiceStatus(found?.cred ?? null, {
-          evolveTranscribe: Boolean(deps.evolvePlugins),
+          evolveTranscribe: Boolean(deps.evolvePlugins) && !isolated,
         });
       }),
       credentials: authed.voice.credentials.handler(async ({ context, input }) => {

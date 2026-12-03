@@ -18,6 +18,7 @@ import {
   AVAILABILITY_SELECT,
   availableInSpace,
   IsolationError,
+  isIsolatedUser,
   spaceAvailability,
 } from "@rakazo/db";
 import { assertNameFreeWhereAvailable, userAddedAvailability } from "./availability.js";
@@ -163,28 +164,37 @@ export function createAgentSkillsService(prisma: PrismaClient) {
 
   return {
     async list(actor: Actor): Promise<Omit<AgentSkill, "content">[]> {
-      const rows = await prisma.agentSkill.findMany({
-        where: availableInSpace(actor),
-        omit: { files: true },
-        include: { availableIn: AVAILABILITY_SELECT },
-        orderBy: [{ name: "asc" }, { id: "asc" }],
-      });
-      const nonBuiltin = mergeBuiltinSkills(rows.map(mapAgentSkill), companyCatalog());
+      const [rows, isolated] = await Promise.all([
+        prisma.agentSkill.findMany({
+          where: availableInSpace(actor),
+          omit: { files: true },
+          include: { availableIn: AVAILABILITY_SELECT },
+          orderBy: [{ name: "asc" }, { id: "asc" }],
+        }),
+        isIsolatedUser(prisma, actor.userId),
+      ]);
+      const nonBuiltin = mergeBuiltinSkills(
+        rows.map(mapAgentSkill),
+        isolated ? [] : companyCatalog(),
+      );
       return mergeBuiltinSkills(builtinCatalog(), nonBuiltin).map(
         ({ content: _content, ...entry }) => entry,
       );
     },
 
     async listWithContent(actor: Actor): Promise<AgentSkill[]> {
-      const rows = await prisma.agentSkill.findMany({
-        where: availableInSpace(actor),
-        omit: { files: true },
-        include: { availableIn: AVAILABILITY_SELECT },
-        orderBy: [{ name: "asc" }, { id: "asc" }],
-      });
+      const [rows, isolated] = await Promise.all([
+        prisma.agentSkill.findMany({
+          where: availableInSpace(actor),
+          omit: { files: true },
+          include: { availableIn: AVAILABILITY_SELECT },
+          orderBy: [{ name: "asc" }, { id: "asc" }],
+        }),
+        isIsolatedUser(prisma, actor.userId),
+      ]);
       const nonBuiltin = mergeBuiltinSkills(
         rows.map(mapAgentSkill),
-        companyCatalog({ includeHidden: true }),
+        isolated ? [] : companyCatalog({ includeHidden: true }),
       );
       return mergeBuiltinSkills(builtinCatalog({ includeHidden: true }), nonBuiltin);
     },
@@ -195,7 +205,9 @@ export function createAgentSkillsService(prisma: PrismaClient) {
         if (!builtin) throw new IsolationError();
         return builtin;
       }
+      const isolated = await isIsolatedUser(prisma, actor.userId);
       if (input.skillId?.startsWith("company:")) {
+        if (isolated) throw new IsolationError();
         const company = companyCatalog().find((skill) => skill.id === input.skillId);
         if (!company) throw new IsolationError();
         return company;
@@ -204,7 +216,7 @@ export function createAgentSkillsService(prisma: PrismaClient) {
         return mapAgentSkill(await owned(actor, input.skillId));
       }
       const name = input.name?.trim() ?? "";
-      const company = findSkillByName(companyCatalog(), name);
+      const company = isolated ? undefined : findSkillByName(companyCatalog(), name);
       if (company) return company;
       const rows = await prisma.agentSkill.findMany({
         where: availableInSpace(actor),
@@ -223,11 +235,13 @@ export function createAgentSkillsService(prisma: PrismaClient) {
       input: { content?: string; name?: string; description?: string; body?: string },
     ): Promise<AgentSkill> {
       const resolved = resolveSkillContent(input);
+      const isolated = await isIsolatedUser(prisma, actor.userId);
       if (
         enabledBuiltinAgentSkills().some(
           (s) => s.name.toLowerCase() === resolved.name.toLowerCase(),
         ) ||
-        companySkills().some((s) => s.name.toLowerCase() === resolved.name.toLowerCase())
+        (!isolated &&
+          companySkills().some((s) => s.name.toLowerCase() === resolved.name.toLowerCase()))
       ) {
         throw new ORPCError("CONFLICT", { message: "A skill with that name already exists." });
       }
@@ -281,12 +295,14 @@ export function createAgentSkillsService(prisma: PrismaClient) {
       }
       const resolved = resolveSkillContent({ ...input, prior: existing });
       const renamed = !findSkillByName([existing], resolved.name);
+      const isolated = renamed ? await isIsolatedUser(prisma, actor.userId) : false;
       if (
         renamed &&
         (enabledBuiltinAgentSkills().some(
           (s) => s.name.toLowerCase() === resolved.name.toLowerCase(),
         ) ||
-          companySkills().some((s) => s.name.toLowerCase() === resolved.name.toLowerCase()))
+          (!isolated &&
+            companySkills().some((s) => s.name.toLowerCase() === resolved.name.toLowerCase())))
       ) {
         throw new ORPCError("CONFLICT", { message: "A skill with that name already exists." });
       }

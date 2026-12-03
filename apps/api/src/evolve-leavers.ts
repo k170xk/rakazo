@@ -71,9 +71,10 @@ export function evolveLeaverSweep(deps: LeaverSweepDeps) {
   return async (signal: AbortSignal) => {
     if (now() - lastPass < PASS_GAP_MS) return;
     const users = await runAsSystem("evolve leaver check", () =>
-      deps.prisma.user.findMany({ select: { id: true, email: true } }),
+      deps.prisma.user.findMany({ select: { id: true, email: true, isolated: true } }),
     );
     const staff = users.flatMap((user) => {
+      if (user.isolated) return [];
       const email = staffEmail(user.email);
       return email ? [{ id: user.id, email }] : [];
     });

@@ -9,7 +9,7 @@ import type { CompanyToolsState, EvolveToolAccess } from "@rakazo/contracts";
 import { EvolveToolAccessSchema } from "@rakazo/contracts";
 import { provenEmail } from "@rakazo/core";
 import type { PrismaClient } from "@rakazo/db";
-import { runAsSystem } from "@rakazo/db";
+import { isIsolatedUser, runAsSystem } from "@rakazo/db";
 import { getLogger } from "@rakazo/logging";
 import { companyFeatures, companyTools } from "./company-policy.js";
 import type { EvolvePluginsConnection } from "./evolve-plugins.js";
@@ -289,8 +289,9 @@ export class EvolveCompanyTools implements ConnectorProvider {
     return this.tools.filter((tool) => this.enabled(tool.name));
   }
 
-  async discoverTools(_context: AdapterContext): Promise<ConnectorTool[]> {
+  async discoverTools(context: AdapterContext): Promise<ConnectorTool[]> {
     if (!this.connection) return [];
+    if (await isIsolatedUser(this.prisma, context.userId)) return [];
     const tools = await this.currentTools();
     if (tools.length === 0) {
       return [
@@ -313,9 +314,10 @@ export class EvolveCompanyTools implements ConnectorProvider {
 
   async resolveCall(
     call: ConnectorCall,
-    _context: AdapterContext,
+    context: AdapterContext,
   ): Promise<{ call: ConnectorCall; tool: ConnectorTool } | undefined> {
     if (call.route || !call.tool.startsWith(EVOLVE_TOOL_PREFIX)) return undefined;
+    if (await isIsolatedUser(this.prisma, context.userId)) return undefined;
     const toolName = call.tool.slice(EVOLVE_TOOL_PREFIX.length);
     const tool = (await this.currentTools()).find((entry) => entry.name === toolName);
     if (!tool) return undefined;
@@ -337,6 +339,16 @@ export class EvolveCompanyTools implements ConnectorProvider {
       yield { type: "error", message: "Evolve's tools are not set up on this server." };
       return;
     }
+    const user = await runAsSystem("read the run owner's email for Evolve tools", () =>
+      this.prisma.user.findUnique({
+        where: { id: context.userId },
+        select: { email: true, emailVerified: true, isolated: true },
+      }),
+    );
+    if (user?.isolated) {
+      yield { type: "error", message: "Evolve's tools are not available for this account." };
+      return;
+    }
     if (toolName === UNAVAILABLE) {
       await this.refresh();
       yield this.tools.length > 0
@@ -351,12 +363,6 @@ export class EvolveCompanyTools implements ConnectorProvider {
       yield { type: "error", message: "Your company has turned this Evolve tool off." };
       return;
     }
-    const user = await runAsSystem("read the run owner's email for Evolve tools", () =>
-      this.prisma.user.findUnique({
-        where: { id: context.userId },
-        select: { email: true, emailVerified: true },
-      }),
-    );
     const email = provenEmail(user);
     if (!email) {
       yield { type: "error", message: "Evolve's tools need an account with a verified email." };

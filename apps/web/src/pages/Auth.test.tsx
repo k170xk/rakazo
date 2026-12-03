@@ -318,4 +318,24 @@ it("leaves the password form unchanged without email codes", async () => {
   expect(host.querySelector('input[type="password"]')).not.toBeNull();
   expect(host.querySelector<HTMLInputElement>('input[type="password"]')!.required).toBe(true);
   expect(host.querySelector('button[type="submit"]')!.textContent).toBe("Sign in");
+  expect(host.querySelector('a[href="/sign-up"]')).not.toBeNull();
+});
+
+it("hides the Sign up link when signupsOpen is false while keeping Continue with Evolve and email/password sign-in", async () => {
+  vi.mocked(fetchAuthCapabilities).mockResolvedValue({
+    sso: null,
+    passwordAuth: true,
+    passwordReset: false,
+    resetUrl: null,
+    emailCode: false,
+    evolveSsoUrl: "https://evolve.ocsc.me/sso",
+    signupsOpen: false,
+  });
+  await render("in");
+  expect(host.textContent).toContain("Continue with");
+  expect(host.textContent).toContain("or sign in with email");
+  expect(host.querySelector('input[name="email"]')).not.toBeNull();
+  expect(host.querySelector('input[type="password"]')).not.toBeNull();
+  expect(host.querySelector('a[href="/sign-up"]')).toBeNull();
+  expect(host.textContent).not.toContain("Sign up");
 });

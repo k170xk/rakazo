@@ -21,14 +21,14 @@ import {
 import { BOT_AVATAR_COLORS, organicAvatarFamily, shippedHash } from "@rakazo/core";
 import { createThreadMessageInTransaction } from "@rakazo/db";
 import { getLogger } from "@rakazo/logging";
-import { actorEmail, evolveAssistantFor } from "./bots.js";
+import { evolveActorEmail, evolveAssistantFor } from "./bots.js";
 import type { RouterContext } from "./context.js";
 
-type Deps = Parameters<typeof actorEmail>[0];
-type Actor = Parameters<typeof actorEmail>[1];
+type Deps = Parameters<typeof evolveActorEmail>[0];
+type Actor = Parameters<typeof evolveActorEmail>[1];
 
 async function linkedEvolve(deps: Deps, actor: Actor) {
-  const email = await actorEmail(deps, actor);
+  const email = await evolveActorEmail(deps, actor);
   if (!deps.evolvePlugins || !email) return null;
   return { connection: deps.evolvePlugins, email };
 }

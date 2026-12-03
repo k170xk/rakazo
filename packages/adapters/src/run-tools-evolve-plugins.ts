@@ -58,9 +58,10 @@ export async function personEmail(ctx: RunContext): Promise<string | null> {
   const user = await runAsSystem("read the run owner's email for Evolve plugins", () =>
     ctx.deps.prisma.user.findUnique({
       where: { id: ctx.run.userId },
-      select: { email: true, emailVerified: true },
+      select: { email: true, emailVerified: true, isolated: true },
     }),
   );
+  if (user?.isolated) return null;
   return provenEmail(user);
 }
 

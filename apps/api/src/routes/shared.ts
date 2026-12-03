@@ -1,4 +1,5 @@
 import {
+  applyIsolatedFeaturePolicy,
   companyFeatureOpenTo,
   companyFeatures,
   companyFeaturesFor,
@@ -50,19 +51,22 @@ export async function meDto(deps: RouterDeps, actor: Actor): Promise<Me> {
         computerAccess: true,
         modelAccess: true,
         allowedModels: true,
+        isolated: true,
         signupSurvey: { select: { userId: true } },
       },
     }),
     modelSetup(deps, actor),
     isAdmin(deps, actor.userId),
   ]);
-  const evolveEmail = provenEmail(user);
+  const isolated = user.isolated === true;
+  const effectiveAdmin = isolated ? false : admin;
+  const evolveEmail = isolated ? null : provenEmail(user);
   if (evolveEmail)
     void syncEvolvePhoto(deps, { id: actor.userId, email: evolveEmail, image: user.image });
   // Where the deployment runs computers once an admin's choice in Settings applies.
   // The app treats "none" as computers being unavailable, which is what the company switch
   // means, and so is a person without full access: their bots' computers only run OCSC tools.
-  const computerAccess = effectiveComputerAccess(user.computerAccess);
+  const computerAccess = isolated ? "none" : effectiveComputerAccess(user.computerAccess);
   const sandboxProvider =
     computerAccess === "full"
       ? effectiveSandboxProvider(setup.settings, deps.env.sandboxProvider)
@@ -72,26 +76,32 @@ export async function meDto(deps: RouterDeps, actor: Actor): Promise<Me> {
   // Composer mic: company voice (calls/STT) OR Evolve Whisper via plugins. Do not require
   // companyFeatures.voice for the Evolve path — that switch is the company voice connection,
   // and OCSC keeps it off while still wanting dictation through Evolve's OpenAI key.
-  const dictationEnabled = phoneCallsEnabled || Boolean(deps.evolvePlugins);
+  const dictationEnabled = isolated
+    ? phoneCallsEnabled
+    : phoneCallsEnabled || Boolean(deps.evolvePlugins);
   // The app reads model choice from features, so it reports this person's own access.
   const modelAccess = ModelAccessSchema.safeParse(user.modelAccess);
+  const rawFeatures = {
+    ...companyFeaturesFor(actor.userId, effectiveAdmin),
+    // The app's MCP menus follow the switch's chosen people and groups, for admins too.
+    mcpServers: isolated ? false : companyFeatureOpenTo("mcpServers", actor.userId),
+    memberModels: modelAccess.success
+      ? modelAccess.data === "choose"
+      : companyFeatures().memberModels,
+  };
+  const features = isolated ? applyIsolatedFeaturePolicy(rawFeatures) : rawFeatures;
   return {
-    features: {
-      ...companyFeaturesFor(actor.userId, admin),
-      // The app's MCP menus follow the switch's chosen people and groups, for admins too.
-      mcpServers: companyFeatureOpenTo("mcpServers", actor.userId),
-      memberModels: modelAccess.success
-        ? modelAccess.data === "choose"
-        : companyFeatures().memberModels,
-    },
+    features,
     allowedModels: user.allowedModels,
     companyModelReady: Boolean(companyModel()),
     computerAccess,
     ticketBoardEnabled: deps.env.ticketBoardEnabled === true,
     phoneCallsEnabled,
     dictationEnabled,
-    companyEvolveTools: Boolean(deps.evolvePlugins) && companyFeatures().evolveTools,
-    navLinks: deps.env.navLinks ?? [],
+    companyEvolveTools: isolated
+      ? false
+      : Boolean(deps.evolvePlugins) && companyFeatures().evolveTools,
+    navLinks: isolated ? [] : (deps.env.navLinks ?? []),
     maxUploadSizeBytes: attachmentMaxBytes(deps.env),
     maxAttachmentsPerMessage: attachmentMaxCount(deps.env),
     userId: actor.userId,
@@ -99,7 +109,7 @@ export async function meDto(deps: RouterDeps, actor: Actor): Promise<Me> {
     name: user.name,
     spaceId: actor.spaceId,
     isDeploymentOwner: false,
-    isAdmin: admin,
+    isAdmin: effectiveAdmin,
     needsModel: setup.needsModel,
     defaultProvider: canonicalPiProviderId(setup.model?.provider ?? deps.env.defaultProvider),
     defaultModel: setup.model?.modelId ?? deps.env.defaultModel,
@@ -116,7 +126,7 @@ export async function meDto(deps: RouterDeps, actor: Actor): Promise<Me> {
     // The deployment's provider: an account's own choice covers only its Team Computers.
     sandboxProvider,
     mcpStdioEnabled:
-      admin &&
+      effectiveAdmin &&
       mcpStdioAvailable({
         stdioEnabled: deps.env.mcpStdioEnabled,
         allowedCommands: deps.env.mcpStdioAllowedCommands,

@@ -24,6 +24,11 @@ export const authCapabilitiesSchema = z.object({
    * Omitted by servers that have not configured the shared SSO secret.
    */
   evolveSsoUrl: z.string().url().nullable().optional(),
+  /**
+   * Whether new public sign-ups are accepted on this server. Omitted by older servers
+   * (clients treat omission as open so existing flows stay unchanged).
+   */
+  signupsOpen: z.boolean().optional(),
 });
 export type AuthCapabilities = z.infer<typeof authCapabilitiesSchema>;
 

@@ -320,6 +320,8 @@ export interface RunContext {
   providers: RunProviders;
   run: Run;
   runId: string;
+  /** True when the run owner is an isolated non-staff account (e.g. App Review demo). */
+  ownerIsolated?: boolean;
   workerId: string;
   fence: number;
   attempt: { id: string };

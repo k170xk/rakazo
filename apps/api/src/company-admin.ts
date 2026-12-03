@@ -10,6 +10,7 @@ import {
   companyProviderSecretRecord,
   companyToolsWithDefaults,
   effectiveComputerAccess,
+  ISOLATED_BLOCKED_FEATURES,
   listCompanyVaultItems,
   listPiCatalog,
   nextCleanupSlot,
@@ -51,7 +52,7 @@ import {
   ThinkingLevelSchema,
 } from "@rakazo/contracts";
 import type { Prisma } from "@rakazo/db";
-import { findDefaultVoiceCredential, runAsSystem } from "@rakazo/db";
+import { findDefaultVoiceCredential, isIsolatedUser, runAsSystem } from "@rakazo/db";
 import { getLogger } from "@rakazo/logging";
 import { isAdmin, requireAdmin } from "./admins.js";
 import type { RouterDeps } from "./router.js";
@@ -103,6 +104,9 @@ export async function requireCompanyFeature(
   actor: Pick<Actor, "userId">,
   feature: CompanyFeatureId,
 ): Promise<void> {
+  if (ISOLATED_BLOCKED_FEATURES.has(feature) && (await isIsolatedUser(deps.prisma, actor.userId))) {
+    throw new ORPCError("FORBIDDEN", { message: FEATURE_OFF[feature] });
+  }
   if (feature === "memberModels") {
     // An admin's choice for this person outranks the company switch, for admins too.
     // Unreadable falls back to the company switch below.

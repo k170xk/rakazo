@@ -6,6 +6,7 @@ import {
   ensureCompanyWorkspace,
   firstOrganizationSpace,
   InvalidSpaceNameError,
+  isIsolatedUser,
   listMemberOrganizations,
   OrganizationLimitError,
   recordAuditEvent,
@@ -24,7 +25,7 @@ export function organizationsRoutes(ctx: RouterContext) {
       list: authed.organizations.list.handler(({ context }) =>
         runAsSystem("list the organizations a user belongs to", async () => {
           const companyWorkspace = deps.env.companyWorkspace;
-          if (companyWorkspace) {
+          if (companyWorkspace && !(await isIsolatedUser(deps.prisma, context.actor.userId))) {
             await ensureCompanyWorkspace(deps.prisma, context.actor.userId, companyWorkspace);
           }
           return listMemberOrganizations(deps.prisma, context.actor);

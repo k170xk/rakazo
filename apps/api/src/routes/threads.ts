@@ -58,7 +58,7 @@ import {
   threadHead,
   threadSnapshot,
 } from "../thread-target.js";
-import { actorEmail, mapBotSecretInputError } from "./bots.js";
+import { evolveActorEmail, mapBotSecretInputError } from "./bots.js";
 import { releaseComputerControl } from "./computer.js";
 import type { RouterContext } from "./context.js";
 import { evolveConversationBlock, recordEvolveContinuation } from "./evolve-history.js";
@@ -766,7 +766,7 @@ export function threadsRoutes(ctx: RouterContext) {
           new ORPCError("CONFLICT", { message: "This card is no longer waiting for you." });
         const pending = await readPendingEvolveChange(deps.prisma, card);
         if (!pending) throw stale();
-        const email = await actorEmail(deps, context.actor);
+        const email = await evolveActorEmail(deps, context.actor);
         if (!deps.evolvePlugins || !email) {
           throw new ORPCError("BAD_REQUEST", { message: "Evolve is not linked to this server." });
         }
@@ -816,7 +816,7 @@ export function threadsRoutes(ctx: RouterContext) {
           if (!run) {
             throw new ORPCError("CONFLICT", { message: "This card is no longer waiting for you." });
           }
-          const email = await actorEmail(deps, context.actor);
+          const email = await evolveActorEmail(deps, context.actor);
           if (!deps.evolvePlugins || !email) {
             throw new ORPCError("BAD_REQUEST", { message: "Evolve is not linked to this server." });
           }

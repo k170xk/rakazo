@@ -7,7 +7,7 @@ import { getLogger } from "@rakazo/logging";
 import { requireAdmin } from "./admins.js";
 import { setCompanyTools } from "./company-admin.js";
 import type { RouterDeps } from "./router.js";
-import { actorEmail } from "./routes/bots.js";
+import { evolveActorEmail } from "./routes/bots.js";
 
 /** Calls Evolve as the admin, so Evolve's own Document Library permission decides. */
 async function asAdmin<T>(
@@ -16,7 +16,7 @@ async function asAdmin<T>(
   body: Record<string, unknown>,
 ): Promise<T> {
   await requireAdmin(deps, actor.userId);
-  const email = await actorEmail(deps, actor);
+  const email = await evolveActorEmail(deps, actor);
   if (!deps.evolvePlugins || !email) {
     throw new ORPCError("BAD_REQUEST", { message: "Evolve is not linked to this server." });
   }

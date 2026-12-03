@@ -68,6 +68,9 @@ model User {
   modelAccess                 String?
   /// "provider/modelId" entries this person may pick; empty allows every model.
   allowedModels               String[]                        @default([])
+  /// Isolated non-staff accounts (e.g. App Review demo accounts) have zero access to Evolve,
+  /// company skills, company vault items, staff apps, computers, or admin controls.
+  isolated                    Boolean                         @default(false)
   sessions                    Session[]
   accounts                    Account[]
   passkeys                    Passkey[]

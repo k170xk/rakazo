@@ -5,7 +5,7 @@ import { EvolveSafeguardsStateSchema } from "@rakazo/contracts";
 import { getLogger } from "@rakazo/logging";
 import { requireAdmin } from "./admins.js";
 import type { RouterDeps } from "./router.js";
-import { actorEmail } from "./routes/bots.js";
+import { evolveActorEmail } from "./routes/bots.js";
 
 /** Calls Evolve as the admin, so Evolve decides whether they are one of its admins too. */
 async function asAdmin(
@@ -14,7 +14,7 @@ async function asAdmin(
   body: Record<string, unknown>,
 ): Promise<EvolveSafeguardsState> {
   await requireAdmin(deps, actor.userId);
-  const email = await actorEmail(deps, actor);
+  const email = await evolveActorEmail(deps, actor);
   if (!deps.evolvePlugins || !email) {
     throw new ORPCError("BAD_REQUEST", { message: "Evolve is not linked to this server." });
   }

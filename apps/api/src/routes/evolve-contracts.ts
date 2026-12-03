@@ -18,11 +18,11 @@ import {
 import { BOT_AVATAR_COLORS, organicAvatarFamily, shippedHash } from "@rakazo/core";
 import { createThreadMessageInTransaction, withResolvedArtifactVersion } from "@rakazo/db";
 import { getLogger } from "@rakazo/logging";
-import { actorEmail } from "./bots.js";
+import { evolveActorEmail } from "./bots.js";
 import type { RouterContext } from "./context.js";
 
-type Deps = Parameters<typeof actorEmail>[0];
-type Actor = Parameters<typeof actorEmail>[1];
+type Deps = Parameters<typeof evolveActorEmail>[0];
+type Actor = Parameters<typeof evolveActorEmail>[1];
 
 const CONTRACT_DOWNLOAD_TIMEOUT_MS = 30_000;
 
@@ -175,7 +175,7 @@ export async function openEvolveContract(
   clauseCount: number;
 }> {
   const { deps, repos } = ctx;
-  const email = await actorEmail(deps, actor);
+  const email = await evolveActorEmail(deps, actor);
   if (!deps.evolvePlugins || !email) {
     throw new ORPCError("BAD_REQUEST", { message: "Evolve is not linked to this server." });
   }

@@ -23,7 +23,7 @@ import {
   ThinkingLevelSchema,
 } from "@rakazo/contracts";
 import type { PrismaClient } from "@rakazo/db";
-import { runAsSystem } from "@rakazo/db";
+import { isIsolatedUser, runAsSystem } from "@rakazo/db";
 import { getLogger } from "@rakazo/logging";
 
 /** Record id binding the company model's encrypted key to the deployment settings row. */
@@ -103,12 +103,43 @@ export function companyFeaturesFor(userId: string, admin: boolean): CompanyFeatu
   return features;
 }
 
+/**
+ * Company-internal or Evolve-linked features forced off for isolated non-staff accounts
+ * (e.g. App Review demo accounts), enforced in API capabilities, RPC guards, and worker runs.
+ */
+export const ISOLATED_BLOCKED_FEATURES: ReadonlySet<CompanyFeatureId> = new Set([
+  "evolveTools",
+  "evolvePlugins",
+  "staffIntegrations",
+  "connectedApps",
+  "plugins",
+  "mcpServers",
+  "outlookSend",
+  "outlookFiling",
+  "cursorAgents",
+  "computers",
+  "staffSkills",
+  "personalVault",
+]);
+
+/** Forces every company-internal and Evolve-linked feature off for an isolated account. */
+export function applyIsolatedFeaturePolicy(features: CompanyFeatures): CompanyFeatures {
+  const next = { ...features };
+  for (const feature of ISOLATED_BLOCKED_FEATURES) {
+    next[feature] = false;
+  }
+  return next;
+}
+
 /** companyFeatureOpenTo for a run's owner, letting deployment admins through, so they can test. */
 export async function companyFeatureOpenForRun(
   prisma: Pick<PrismaClient, "user">,
   feature: CompanyFeatureId,
   userId: string,
 ): Promise<boolean> {
+  if (ISOLATED_BLOCKED_FEATURES.has(feature) && (await isIsolatedUser(prisma, userId))) {
+    return false;
+  }
   if (companyFeatureOpenTo(feature, userId)) return true;
   return companyFeatures()[feature] && (await isDeploymentAdmin(prisma, userId));
 }
@@ -138,8 +169,12 @@ export async function isDeploymentAdmin(
     .map((email) => email.toLowerCase());
   if (admins.length === 0) return false;
   const user = await runAsSystem("check whether a run owner is an admin", () =>
-    prisma.user.findUnique({ where: { id: userId }, select: { email: true, emailVerified: true } }),
+    prisma.user.findUnique({
+      where: { id: userId },
+      select: { email: true, emailVerified: true, isolated: true },
+    }),
   );
+  if (user?.isolated) return false;
   return Boolean(user?.emailVerified && admins.includes(user.email.toLowerCase()));
 }
 

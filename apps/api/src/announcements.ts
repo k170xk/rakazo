@@ -1,7 +1,7 @@
 import { ORPCError } from "@orpc/server";
 import type { AdminAnnouncement, Announcement, AnnouncementInput } from "@rakazo/contracts";
 import { ANNOUNCEMENT_SHOWN_DAYS } from "@rakazo/contracts";
-import { runAsSystem } from "@rakazo/db";
+import { isIsolatedUser, runAsSystem } from "@rakazo/db";
 import { getLogger } from "@rakazo/logging";
 import { requireAdmin } from "./admins.js";
 import type { RouterDeps } from "./router.js";
@@ -45,7 +45,10 @@ function toAnnouncement(row: Row): Announcement {
   };
 }
 
-export async function listAnnouncements(deps: AnnouncementDeps, actorUserId: string): Promise<AdminAnnouncement[]> {
+export async function listAnnouncements(
+  deps: AnnouncementDeps,
+  actorUserId: string,
+): Promise<AdminAnnouncement[]> {
   await requireAdmin(deps, actorUserId);
   const rows = await runAsSystem("list company announcements", () =>
     deps.prisma.companyAnnouncement.findMany({
@@ -68,7 +71,10 @@ export async function sendAnnouncement(
   input: AnnouncementInput,
 ): Promise<AdminAnnouncement> {
   await requireAdmin(deps, actorUserId);
-  const author = await deps.prisma.user.findUnique({ where: { id: actorUserId }, select: { name: true } });
+  const author = await deps.prisma.user.findUnique({
+    where: { id: actorUserId },
+    select: { name: true },
+  });
   const row = await runAsSystem("send a company announcement", () =>
     deps.prisma.companyAnnouncement.create({
       data: {
@@ -88,7 +94,11 @@ export async function sendAnnouncement(
   return { ...toAnnouncement(row), dismissedCount: 0, withdrawnAt: null };
 }
 
-export async function withdrawAnnouncement(deps: AnnouncementDeps, actorUserId: string, id: string) {
+export async function withdrawAnnouncement(
+  deps: AnnouncementDeps,
+  actorUserId: string,
+  id: string,
+) {
   await requireAdmin(deps, actorUserId);
   const { count } = await runAsSystem("withdraw a company announcement", () =>
     deps.prisma.companyAnnouncement.updateMany({
@@ -96,7 +106,8 @@ export async function withdrawAnnouncement(deps: AnnouncementDeps, actorUserId: 
       data: { withdrawnAt: new Date() },
     }),
   );
-  if (count === 0) throw new ORPCError("NOT_FOUND", { message: "That announcement was not found." });
+  if (count === 0)
+    throw new ORPCError("NOT_FOUND", { message: "That announcement was not found." });
   // Open apps reload their list, so a withdrawn dialog closes for people still looking at it.
   await deps.events.publishAnnouncement?.(id).catch(() => undefined);
   return { ok: true as const };
@@ -108,6 +119,7 @@ export async function pendingAnnouncements(
   userId: string,
   now = new Date(),
 ): Promise<Announcement[]> {
+  if (await isIsolatedUser(deps.prisma, userId)) return [];
   const rows = await runAsSystem("read pending announcements", () =>
     deps.prisma.companyAnnouncement.findMany({
       where: {
@@ -122,9 +134,16 @@ export async function pendingAnnouncements(
   return rows.map(toAnnouncement);
 }
 
-export async function dismissAnnouncement(deps: Pick<RouterDeps, "prisma">, userId: string, id: string) {
+export async function dismissAnnouncement(
+  deps: Pick<RouterDeps, "prisma">,
+  userId: string,
+  id: string,
+) {
   await runAsSystem("dismiss an announcement", async () => {
-    const exists = await deps.prisma.companyAnnouncement.findUnique({ where: { id }, select: { id: true } });
+    const exists = await deps.prisma.companyAnnouncement.findUnique({
+      where: { id },
+      select: { id: true },
+    });
     if (!exists) throw new ORPCError("NOT_FOUND", { message: "That announcement was not found." });
     await deps.prisma.announcementDismissal.upsert({
       where: { announcementId_userId: { announcementId: id, userId } },

@@ -72,7 +72,6 @@ import {
   expoPushFrom,
   FanoutNotificationProvider,
   GraphileJobPublisher,
-  OneSignalPushProvider,
   InMemoryJobQueue,
   InMemoryRealtimeFanout,
   InstalledConnectorProvider,
@@ -91,6 +90,7 @@ import {
   messagingPlatformsFromEnv,
   microsoftConfigFromEnv,
   ObjectAgentHomeStore,
+  OneSignalPushProvider,
   PiAgentRuntime,
   PiOAuthLogins,
   PipedreamConnector,
@@ -196,7 +196,6 @@ import { keepAdminsOnFullComputers } from "./company-admin.js";
 import { crossSiteGuard } from "./cross-site-guard.js";
 import { cspReportRoutes } from "./csp-report.js";
 import { mountDocumentVersionsRoute } from "./documents.js";
-import { mountMppConvertRoute } from "./mpp-convert-route.js";
 import { configuredEmailProvider } from "./email.js";
 import type { AppEnv } from "./env.js";
 import { loadEnv } from "./env.js";
@@ -218,6 +217,7 @@ import {
 import { createMessagingReceipts } from "./messaging-receipts.js";
 import { mountMessagingWebhookRoutes } from "./messaging-webhook.js";
 import { monitoringRoutes } from "./monitoring.js";
+import { mountMppConvertRoute } from "./mpp-convert-route.js";
 import { mountStorageDownloadRoute } from "./my-storage.js";
 import { mountPdfDecisionsRoute } from "./pdf-decisions.js";
 import { pluginSubmissionRoutes } from "./plugin-submissions.js";
@@ -1022,6 +1022,7 @@ async function buildApp(overrides: CreateAppOverrides): Promise<AppHandles> {
       nativePasskeys: nativePasskeys(env, auth.passkeyRpId),
       crispWebsiteId: billing ? (env.crispWebsiteId ?? null) : null,
       evolveSsoUrl: env.evolveSsoStartUrl ?? null,
+      signupsOpen: environmentSignupPolicy.enabled,
     } satisfies AuthCapabilities);
   });
   mountAppAssociation(app, env);
