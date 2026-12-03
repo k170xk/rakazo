@@ -20,8 +20,8 @@ export function accountSecurity(
   emailLocaleOf: EmailLocaleOf,
   ssoName?: string,
   ssoIssuer?: string,
-  passwordChangeEnabled = true,
-  accountDeletionAllowed: () => boolean = () => true,
+  passwordChangeEnabled: boolean | ((userId: string) => boolean | Promise<boolean>) = true,
+  accountDeletionAllowed: (userId: string) => boolean | Promise<boolean> = () => true,
 ): BetterAuthPlugin {
   return {
     id: "account-security",
@@ -30,20 +30,19 @@ export function accountSecurity(
         "/account-security",
         { method: "GET", use: [sessionMiddleware] },
         async (ctx) => {
-          const credential = await ctx.context.internalAdapter.findCredentialAccount(
-            ctx.context.session.user.id,
-          );
+          const userId = ctx.context.session.user.id;
+          const credential = await ctx.context.internalAdapter.findCredentialAccount(userId);
           const proof = await ctx.context.internalAdapter.findVerificationValue(
             oidcProofKey(ctx.context.session.session.id),
           );
-          const accounts = await ctx.context.internalAdapter.findAccounts(
-            ctx.context.session.user.id,
-          );
+          const accounts = await ctx.context.internalAdapter.findAccounts(userId);
+          const canChangePassword =
+            typeof passwordChangeEnabled === "function"
+              ? await passwordChangeEnabled(userId)
+              : passwordChangeEnabled;
           return ctx.json({
             freshOidcAuth: Boolean(
-              proof &&
-                proof.value === ctx.context.session.user.id &&
-                proof.expiresAt.getTime() > Date.now(),
+              proof && proof.value === userId && proof.expiresAt.getTime() > Date.now(),
             ),
             ssoLinked: (
               await Promise.all(
@@ -53,7 +52,7 @@ export function accountSecurity(
               )
             ).some(Boolean),
             hasPassword: Boolean(credential?.password),
-            passwordChangeEnabled,
+            passwordChangeEnabled: canChangePassword,
             emailDeletion: Boolean(email),
             sso: ssoName ? { name: ssoName } : null,
           });
@@ -64,7 +63,7 @@ export function accountSecurity(
         { method: "POST", use: [sessionMiddleware] },
         async (ctx) => {
           const user = ctx.context.session.user;
-          if (!accountDeletionAllowed()) {
+          if (!(await accountDeletionAllowed(user.id))) {
             throw new APIError("FORBIDDEN", {
               message: "Deleting accounts is turned off for your company.",
               code: "ACCOUNT_DELETION_DISABLED",
@@ -99,14 +98,14 @@ export function accountSecurity(
             // Deletion codes are submitted through the CSRF-protected POST endpoint.
             // Never delete an account through a navigable GET callback.
             if (ctx.path === "/delete-user/callback") throw new APIError("FORBIDDEN");
-            if (!accountDeletionAllowed()) {
+            const session = await sessionForAuthHook(ctx);
+            if (!session) throw new APIError("UNAUTHORIZED");
+            if (!(await accountDeletionAllowed(session.user.id))) {
               throw new APIError("FORBIDDEN", {
                 message: "Deleting accounts is turned off for your company.",
                 code: "ACCOUNT_DELETION_DISABLED",
               });
             }
-            const session = await sessionForAuthHook(ctx);
-            if (!session) throw new APIError("UNAUTHORIZED");
             const credential = await ctx.context.internalAdapter.findCredentialAccount(
               session.user.id,
             );

@@ -122,12 +122,13 @@ export const ISOLATED_BLOCKED_FEATURES: ReadonlySet<CompanyFeatureId> = new Set(
   "personalVault",
 ]);
 
-/** Forces every company-internal and Evolve-linked feature off for an isolated account. */
+/** Forces every company-internal and Evolve-linked feature off for an isolated account, while keeping accountData on so App Review can exercise Delete account. */
 export function applyIsolatedFeaturePolicy(features: CompanyFeatures): CompanyFeatures {
   const next = { ...features };
   for (const feature of ISOLATED_BLOCKED_FEATURES) {
     next[feature] = false;
   }
+  next.accountData = true;
   return next;
 }
 

@@ -123,6 +123,7 @@ describe("isolated review account API guards", () => {
       computers: false,
       staffSkills: false,
       personalVault: false,
+      accountData: true,
     });
   });
 

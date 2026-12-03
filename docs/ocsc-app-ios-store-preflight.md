@@ -8,9 +8,13 @@ This report does not change App Store Connect or production services.
 ### Rejections found
 
 - [GUIDELINE 5.1.1(i)] App Store Privacy Policy URL must be a public, accurate OCSC policy
-  - `computer.ocsc.me/privacy` currently serves the SPA shell, not a standalone policy document
-  - `https://rakazo.com/privacy/` is public and names AI providers, but is Inbox Zero / Rakazo branded
-  - Fix: Publish an OCSC-branded policy URL, set `PRIVACY_POLICY_URL` on the API, and enter that URL in App Store Connect
+  - Implemented standalone public OCSC HTML pages served directly at `computer.ocsc.me`:
+    - Privacy Policy: `https://computer.ocsc.me/privacy`
+    - Terms of Use: `https://computer.ocsc.me/terms`
+    - Support URL: `https://computer.ocsc.me/support`
+    - Marketing URL: `https://computer.ocsc.me/about` (alias `/marketing`)
+    - Account Deletion URL (Google Play + Apple): `https://computer.ocsc.me/account-deletion`
+  - `PRIVACY_POLICY_URL=https://computer.ocsc.me/privacy` configured on production API so `AiConsentDialog` and Account → AI data sharing link straight to it
 
 - [GUIDELINE 2.1] New-submission review notes incomplete until credentials and device recording exist
   - Draft: `docs/ocsc-app-ios-review-notes.md`

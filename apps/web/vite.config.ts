@@ -45,6 +45,7 @@ import {
   rewrittenNovncHeaders,
   shouldInjectNovncStorageShim,
 } from "./src/novnc-html.js";
+import { publicLegalPagesMiddleware } from "./src/public-pages.js";
 import { rakazoPwa } from "./src/pwa/plugin.js";
 import { pythonRuntimeMiddleware } from "./src/python-runtime.js";
 import type { ScreenTargetFailure } from "./src/screen-proxy.js";
@@ -599,6 +600,23 @@ export default defineConfig(({ command, mode }) => {
             }
             next();
           });
+        },
+      },
+      {
+        // Standalone public HTML pages for Apple App Store and Google Play (privacy, terms, support, marketing, account deletion).
+        name: "rakazo-public-legal-pages",
+        configureServer(server) {
+          server.middlewares.use(
+            publicLegalPagesMiddleware([path.resolve(import.meta.dirname, "public")]),
+          );
+        },
+        configurePreviewServer(server) {
+          server.middlewares.use(
+            publicLegalPagesMiddleware([
+              path.resolve(import.meta.dirname, "dist"),
+              path.resolve(import.meta.dirname, "public"),
+            ]),
+          );
         },
       },
       {

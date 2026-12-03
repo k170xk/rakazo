@@ -147,6 +147,7 @@ import {
   IsolationError,
   installAuditEventStore,
   installSecurityEventStore,
+  isIsolatedUser,
   ProviderTransactionBusyError,
   parsePositiveInteger,
   provisionMessagingIdentity,
@@ -656,7 +657,8 @@ async function buildApp(overrides: CreateAppOverrides): Promise<AppHandles> {
         : undefined,
     extraOrigins: [...MOBILE_AUTH_ORIGINS, ...(env.extraWebOrigins ?? [])],
     androidAppCertFingerprints: env.passkeyAndroidCertFingerprints,
-    accountDeletionAllowed: () => companyFeatures().accountData,
+    accountDeletionAllowed: async (userId) =>
+      companyFeatures().accountData || (await isIsolatedUser(prisma, userId)),
     beforeDeleteUser: async (userId) => {
       // First, so a provider failure aborts deletion before anything is destroyed.
       await billing?.cancelForDeletedUser(userId);

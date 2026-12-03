@@ -107,6 +107,9 @@ export async function requireCompanyFeature(
   if (ISOLATED_BLOCKED_FEATURES.has(feature) && (await isIsolatedUser(deps.prisma, actor.userId))) {
     throw new ORPCError("FORBIDDEN", { message: FEATURE_OFF[feature] });
   }
+  if (feature === "accountData" && (await isIsolatedUser(deps.prisma, actor.userId))) {
+    return;
+  }
   if (feature === "memberModels") {
     // An admin's choice for this person outranks the company switch, for admins too.
     // Unreadable falls back to the company switch below.

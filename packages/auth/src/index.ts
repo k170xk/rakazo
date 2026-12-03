@@ -12,7 +12,12 @@ import {
   signupPolicyFromEnv,
 } from "@rakazo/core";
 import type { PrismaClient, SecurityEventType } from "@rakazo/db";
-import { bootstrapUserSpace, personalOrganizationIds, recordSecurityEvent } from "@rakazo/db";
+import {
+  bootstrapUserSpace,
+  isIsolatedUser,
+  personalOrganizationIds,
+  recordSecurityEvent,
+} from "@rakazo/db";
 import type { BetterAuthOptions, BetterAuthPlugin } from "better-auth";
 import { betterAuth } from "better-auth";
 import { prismaAdapter } from "better-auth/adapters/prisma";
@@ -113,8 +118,8 @@ export interface AuthEnv {
   logger?: BetterAuthOptions["logger"];
   onEmailError?: (error: unknown) => void;
   beforeDeleteUser?: (userId: string) => Promise<void>;
-  /** Whether people may delete their own account right now; unset always allows it. */
-  accountDeletionAllowed?: () => boolean;
+  /** Whether a person may delete their own account right now; unset always allows it. */
+  accountDeletionAllowed?: (userId: string) => boolean | Promise<boolean>;
   /** Runs when a session row is deleted. Delivery also drops a token whose session is missing or expired. */
   afterDeleteSession?: (session: AuthSession) => Promise<void>;
   /** Runs when a password change replaces the caller's own session instead of ending it. */
@@ -397,7 +402,11 @@ export function createAuth(prisma: PrismaClient, env: AuthEnv) {
         emailLocaleOf,
         env.oidc?.name,
         env.oidc?.issuer,
-        env.passwordAuth !== false,
+        env.passwordAuth === false
+          ? false
+          : env.evolveSso
+            ? (userId) => isIsolatedUser(prisma, userId)
+            : true,
         env.accountDeletionAllowed,
       ),
       identityConfirmation(env.email, emailLocaleOf),
@@ -486,6 +495,67 @@ export function createAuth(prisma: PrismaClient, env: AuthEnv) {
             code: "PASSWORD_AUTH_DISABLED",
             message: "Password authentication is disabled",
           });
+        }
+        // When Evolve SSO is active, email/password authentication is strictly restricted to
+        // isolated non-staff accounts (e.g. App Review demo). Staff sign in only via Evolve SSO.
+        if (env.evolveSso && env.passwordAuth !== false) {
+          if (ctx.path === "/sign-in/email") {
+            const email = String(ctx.body?.email ?? "")
+              .trim()
+              .toLowerCase();
+            const person = email
+              ? await prisma.user.findUnique({
+                  where: { email },
+                  select: { isolated: true },
+                })
+              : null;
+            if (!person?.isolated) {
+              throw new APIError("UNAUTHORIZED", {
+                code: "INVALID_EMAIL_OR_PASSWORD",
+                message: "Invalid email or password",
+              });
+            }
+          } else if (ctx.path === "/change-password" || ctx.path === "/set-password") {
+            const session = await sessionForAuthHook(ctx);
+            if (!session || !(await isIsolatedUser(prisma, session.user.id))) {
+              throw new APIError("FORBIDDEN", {
+                code: "PASSWORD_AUTH_DISABLED",
+                message: "Password authentication is disabled for this account",
+              });
+            }
+          } else if (ctx.path === "/request-password-reset" || ctx.path === "/forget-password") {
+            const email = String(ctx.body?.email ?? "")
+              .trim()
+              .toLowerCase();
+            const person = email
+              ? await prisma.user.findUnique({
+                  where: { email },
+                  select: { isolated: true },
+                })
+              : null;
+            if (!person?.isolated) {
+              throw new APIError("FORBIDDEN", {
+                code: "PASSWORD_AUTH_DISABLED",
+                message: "Password reset is disabled for this account",
+              });
+            }
+          } else if (ctx.path === "/reset-password") {
+            const token = ctx.body?.token ?? ctx.query?.token;
+            const reset =
+              typeof token === "string"
+                ? await ctx.context.internalAdapter.findVerificationValue(`reset-password:${token}`)
+                : null;
+            const isolated =
+              reset && reset.expiresAt > new Date()
+                ? await isIsolatedUser(prisma, reset.value)
+                : false;
+            if (!isolated) {
+              throw new APIError("FORBIDDEN", {
+                code: "PASSWORD_AUTH_DISABLED",
+                message: "Password reset is disabled for this account",
+              });
+            }
+          }
         }
         if (ctx.path === "/reset-password") {
           // A reset proves the mailbox, not the logins someone added before it. Clean up
