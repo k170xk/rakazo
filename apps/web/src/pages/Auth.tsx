@@ -8,7 +8,7 @@ import {
 } from "@rakazo/core";
 import { Button, Input, InputOTP, InputOTPGroup, InputOTPSlot, Label } from "@rakazo/ui-web";
 import { useEffect, useRef, useState } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { PasskeySignIn } from "../components/PasskeySignIn";
 import { authClient } from "../lib/auth";
 import type { AuthCapabilities } from "../lib/auth-capabilities";
@@ -36,13 +36,13 @@ async function continueWithEvolve(startUrl: string) {
 
 export function AuthPage({ mode }: { mode: AuthMode }) {
   const { t } = useLingui();
+  const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [name, setName] = useState("");
   const [emailBlurred, setEmailBlurred] = useState(false);
   const [warnedEmail, setWarnedEmail] = useState<string | null>(null);
-  const emailSuggestion = mode === "up" ? suggestEmailCorrection(email) : null;
   const [error, setError] = useState<string | null>(() => {
     const code = searchParams.get("error");
     if (!code) return null;
@@ -58,21 +58,35 @@ export function AuthPage({ mode }: { mode: AuthMode }) {
   const [capabilityAttempt, setCapabilityAttempt] = useState(0);
   const [codeSent, setCodeSent] = useState(false);
   const [code, setCode] = useState("");
-  const useCode = Boolean(reset?.passwordAuth && reset.emailCode) && mode !== "forgot";
+  const [showAdminSignIn, setShowAdminSignIn] = useState(false);
+  const signupsClosed = reset?.signupsOpen === false || Boolean(reset?.evolveSsoUrl);
+  const effectiveMode: AuthMode = mode === "up" && signupsClosed ? "in" : mode;
+  const emailSuggestion = effectiveMode === "up" ? suggestEmailCorrection(email) : null;
+  const useCode = Boolean(reset?.passwordAuth && reset.emailCode) && effectiveMode !== "forgot";
   // A blank password asks for an emailed code, so code-only accounts need no toggle.
   const codeMode = useCode && !password;
   const codeStep = useCode && codeSent;
-  const passwordFieldId = mode === "in" ? "current-password" : "new-password";
+  const discreetPasswordSignIn =
+    Boolean(reset?.evolveSsoUrl && reset.passwordAuth) && effectiveMode === "in";
+  const showPasswordForm =
+    Boolean(reset?.passwordAuth) && (!discreetPasswordSignIn || showAdminSignIn);
+  const passwordFieldId = effectiveMode === "in" ? "current-password" : "new-password";
   const title =
     sent || codeStep ? (
       <Trans>Check your email</Trans>
-    ) : mode === "in" ? (
+    ) : effectiveMode === "in" ? (
       <Trans>Sign in to OCSC Intelligence</Trans>
-    ) : mode === "up" ? (
+    ) : effectiveMode === "up" ? (
       <Trans>Create your OCSC Intelligence account</Trans>
     ) : (
       <Trans>Reset your password</Trans>
     );
+
+  useEffect(() => {
+    if (mode === "up" && signupsClosed) {
+      void navigate("/sign-in", { replace: true });
+    }
+  }, [mode, navigate, signupsClosed]);
 
   useEffect(() => {
     setReset(null);
@@ -96,7 +110,7 @@ export function AuthPage({ mode }: { mode: AuthMode }) {
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
-    if (!reset?.passwordAuth) return;
+    if (!showPasswordForm) return;
     if (codeStep) {
       // An unfinished code would spend one of the code's three attempts.
       if (code.length === CODE_LENGTH) await verifyCode(code);
@@ -104,7 +118,7 @@ export function AuthPage({ mode }: { mode: AuthMode }) {
     }
     const issue = credentialIssue({
       email,
-      password: mode === "forgot" || codeMode ? undefined : password,
+      password: effectiveMode === "forgot" || codeMode ? undefined : password,
     });
     if (issue) {
       setError(credentialIssueText(issue));
@@ -118,7 +132,7 @@ export function AuthPage({ mode }: { mode: AuthMode }) {
     setPending(true);
     setError(null);
     try {
-      if (mode === "forgot") {
+      if (effectiveMode === "forgot") {
         if (!reset?.passwordReset || !reset.resetUrl) {
           setError(t`Password recovery is not configured for this server`);
           return;
@@ -149,7 +163,7 @@ export function AuthPage({ mode }: { mode: AuthMode }) {
         return;
       }
       const result =
-        mode === "up"
+        effectiveMode === "up"
           ? await authClient.signUp.email({
               email: trimmedEmail,
               password,
@@ -160,7 +174,7 @@ export function AuthPage({ mode }: { mode: AuthMode }) {
         setError(authErrorText(result.error, t`Could not continue`));
         return;
       }
-      if (mode === "up" && signupRequiresEmailVerification(result.data)) {
+      if (effectiveMode === "up" && signupRequiresEmailVerification(result.data)) {
         setSearchParams({ verify: "email" });
         return;
       }
@@ -182,7 +196,7 @@ export function AuthPage({ mode }: { mode: AuthMode }) {
         email: trimmedEmail,
         otp,
         // Only used when this creates the account.
-        name: mode === "up" ? name || trimmedEmail.split("@")[0] || "User" : undefined,
+        name: effectiveMode === "up" ? name || trimmedEmail.split("@")[0] || "User" : undefined,
       });
       if (result.error) {
         setError(authErrorText(result.error, t`Could not continue`));
@@ -237,8 +251,23 @@ export function AuthPage({ mode }: { mode: AuthMode }) {
     return <div className="h-full bg-background" />;
   }
 
+  const adminSignInToggle =
+    discreetPasswordSignIn && !sent && !codeStep ? (
+      <button
+        type="button"
+        aria-expanded={showAdminSignIn}
+        onClick={() => {
+          setShowAdminSignIn((open) => !open);
+          setError(null);
+        }}
+        className="px-2 py-1 text-[11px] text-muted-foreground/60 transition-colors hover:text-muted-foreground"
+      >
+        <Trans>Admin sign in</Trans>
+      </button>
+    ) : null;
+
   return (
-    <AuthFrame onSubmit={submit} title={title}>
+    <AuthFrame onSubmit={submit} title={title} footer={adminSignInToggle}>
       {sent ? (
         <div className="w-full text-center">
           <Link to="/sign-in" className="font-medium text-foreground">
@@ -261,7 +290,7 @@ export function AuthPage({ mode }: { mode: AuthMode }) {
               </Button>
             </div>
           ) : null}
-          {reset?.evolveSsoUrl && mode !== "forgot" && !codeStep ? (
+          {reset?.evolveSsoUrl && effectiveMode !== "forgot" && !codeStep ? (
             <Button
               type="button"
               disabled={pending}
@@ -278,7 +307,10 @@ export function AuthPage({ mode }: { mode: AuthMode }) {
               </Trans>
             </Button>
           ) : null}
-          {reset?.evolveSsoUrl && !reset.passwordAuth && mode !== "forgot" ? (
+          {reset?.evolveSsoUrl &&
+          (!reset.passwordAuth || discreetPasswordSignIn) &&
+          effectiveMode !== "forgot" &&
+          !showAdminSignIn ? (
             <p className="mt-4 text-center text-sm text-muted-foreground">
               <Trans>
                 Use your OCSC Microsoft account through Evolve. Your first sign-in sets up your
@@ -286,14 +318,7 @@ export function AuthPage({ mode }: { mode: AuthMode }) {
               </Trans>
             </p>
           ) : null}
-          {reset?.evolveSsoUrl && reset.passwordAuth && mode !== "forgot" && !codeStep ? (
-            <div className="my-6 flex w-full items-center gap-3 text-sm text-muted-foreground">
-              <span className="h-px flex-1 bg-border" />
-              <Trans>or sign in with email</Trans>
-              <span className="h-px flex-1 bg-border" />
-            </div>
-          ) : null}
-          {reset?.sso && !reset.passwordAuth && mode !== "forgot" ? (
+          {reset?.sso && !reset.passwordAuth && effectiveMode !== "forgot" ? (
             <Button
               type="button"
               disabled={pending}
@@ -303,14 +328,14 @@ export function AuthPage({ mode }: { mode: AuthMode }) {
               <Trans>Continue with {reset.sso.name}</Trans>
             </Button>
           ) : null}
-          {error && !reset?.passwordAuth ? (
+          {error && !showPasswordForm ? (
             <p role="alert" className="mt-3 text-sm text-destructive">
               {error}
             </p>
           ) : null}
-          {reset?.passwordAuth ? (
+          {showPasswordForm ? (
             <>
-              {mode === "up" && !codeStep ? (
+              {effectiveMode === "up" && !codeStep ? (
                 <div className="mb-4 w-full">
                   <Label htmlFor="name" className="text-muted-foreground">
                     <Trans>Name</Trans>
@@ -351,14 +376,18 @@ export function AuthPage({ mode }: { mode: AuthMode }) {
                   </InputOTP>
                 </div>
               ) : (
-                <div className="w-full">
+                <div className={discreetPasswordSignIn ? "mt-6 w-full" : "w-full"}>
                   <Label htmlFor="email" className="text-muted-foreground">
                     <Trans>Email</Trans>
                   </Label>
                   <Input
                     id="email"
                     name="email"
-                    autoComplete={mode === "in" ? "username webauthn" : "username"}
+                    autoComplete={
+                      effectiveMode === "in" && !discreetPasswordSignIn
+                        ? "username webauthn"
+                        : "username"
+                    }
                     value={email}
                     onChange={(e) => {
                       setEmail(e.target.value);
@@ -387,7 +416,7 @@ export function AuthPage({ mode }: { mode: AuthMode }) {
                   ) : null}
                 </div>
               )}
-              {mode !== "forgot" && !codeStep ? (
+              {effectiveMode !== "forgot" && !codeStep ? (
                 <div className="mt-4 w-full">
                   <Label htmlFor={passwordFieldId} className="text-muted-foreground">
                     <Trans>Password</Trans>
@@ -395,17 +424,17 @@ export function AuthPage({ mode }: { mode: AuthMode }) {
                   <Input
                     id={passwordFieldId}
                     name="password"
-                    autoComplete={mode === "in" ? "current-password" : "new-password"}
+                    autoComplete={effectiveMode === "in" ? "current-password" : "new-password"}
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     placeholder={t`Password`}
                     type="password"
                     required={!useCode}
-                    minLength={mode === "up" ? MIN_PASSWORD_LENGTH : undefined}
+                    minLength={effectiveMode === "up" ? MIN_PASSWORD_LENGTH : undefined}
                     maxLength={MAX_PASSWORD_LENGTH}
                     className={fieldClass}
                   />
-                  {mode === "in" && reset?.passwordReset ? (
+                  {effectiveMode === "in" && reset?.passwordReset ? (
                     <div className="mt-2 text-right text-sm">
                       <Link to="/forgot-password" className="font-medium text-foreground">
                         <Trans>Forgot password?</Trans>
@@ -429,15 +458,15 @@ export function AuthPage({ mode }: { mode: AuthMode }) {
                   <Trans>Working…</Trans>
                 ) : codeMode ? (
                   <Trans>Continue</Trans>
-                ) : mode === "in" ? (
+                ) : effectiveMode === "in" ? (
                   <Trans>Sign in</Trans>
-                ) : mode === "forgot" ? (
+                ) : effectiveMode === "forgot" ? (
                   <Trans>Send reset link</Trans>
                 ) : (
                   <Trans>Create account</Trans>
                 )}
               </Button>
-              {mode === "in" && !codeStep ? (
+              {effectiveMode === "in" && !codeStep && !discreetPasswordSignIn ? (
                 <PasskeySignIn
                   disabled={pending}
                   className={submitClass}
@@ -457,7 +486,7 @@ export function AuthPage({ mode }: { mode: AuthMode }) {
                   <Trans>Back</Trans>
                 </Button>
               ) : null}
-              {reset.sso && mode !== "forgot" && !codeStep ? (
+              {reset?.sso && effectiveMode !== "forgot" && !codeStep ? (
                 <Button
                   type="button"
                   variant="link"
@@ -469,16 +498,16 @@ export function AuthPage({ mode }: { mode: AuthMode }) {
                   <Trans>Continue with {reset.sso.name}</Trans>
                 </Button>
               ) : null}
-              {codeStep || (mode === "in" && reset.signupsOpen === false) ? null : (
+              {codeStep || (effectiveMode === "in" && signupsClosed) ? null : (
                 <p className="mt-8 text-muted-foreground">
-                  {mode === "in" ? (
+                  {effectiveMode === "in" ? (
                     <>
                       <Trans>Don’t have an account?</Trans>{" "}
                       <Link to="/sign-up" className="font-medium text-foreground">
                         <Trans>Sign up</Trans>
                       </Link>
                     </>
-                  ) : mode === "up" ? (
+                  ) : effectiveMode === "up" ? (
                     <>
                       <Trans>Already have an account?</Trans>{" "}
                       <Link to="/sign-in" className="font-medium text-foreground">
@@ -586,10 +615,12 @@ export function PasswordResetPage() {
 export function AuthFrame({
   title,
   onSubmit,
+  footer,
   children,
 }: {
   title: React.ReactNode;
   onSubmit: (event: React.FormEvent) => void;
+  footer?: React.ReactNode;
   children: React.ReactNode;
 }) {
   return (
@@ -639,9 +670,12 @@ export function AuthFrame({
             {children}
           </form>
         </div>
-        <p className="pb-6 text-center text-xs text-muted-foreground">
-          O’Connor Sutton Cronin · Multidisciplinary Consulting Engineers
-        </p>
+        <div className="flex flex-col items-center gap-1 pb-[max(1.5rem,env(safe-area-inset-bottom))] text-center">
+          <p className="text-xs text-muted-foreground">
+            O’Connor Sutton Cronin · Multidisciplinary Consulting Engineers
+          </p>
+          {footer}
+        </div>
       </div>
     </div>
   );

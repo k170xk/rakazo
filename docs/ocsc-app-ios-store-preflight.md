@@ -44,7 +44,7 @@ This report does not change App Store Connect or production services.
 
 - [SDK] Local Xcode 26.4.1 is available for the iOS 26 SDK upload requirement
 - [Privacy manifest] App target now includes `ocsc-app/ios/App/App/PrivacyInfo.xcprivacy` in Copy Bundle Resources (`UserDefaults` CA92.1, `FileTimestamp` C617.1, tracking false)
-- [Entitlements] `aps-environment` is `production`; `webcredentials:computer.ocsc.me` matches the live AASA webcredentials entry
+- [Entitlements] Release `aps-environment` is `production` (`App.entitlements`); Debug uses `development` so an Xcode device run registers with the sandbox. `webcredentials:computer.ocsc.me` matches the live AASA webcredentials entry
 - [Info.plist] Camera, microphone, photo-library, and remote-notification background mode are declared; encryption export compliance set to non-exempt false
 - [Account deletion] Web Account settings expose Delete account (`apps/web/src/components/AccountAccess.tsx`)
 - [Push consent] Capacitor first-run notifications dialogue asks before the OS prompt (`EnableNotificationsDialog`)

@@ -71,7 +71,8 @@ Leave them unset when the Capacitor shell is not used. Never commit `ONESIGNAL_R
 APNs `.p8` keys, or Android `google-services.json`. Place `google-services.json` only under
 `ocsc-app/android/app/` on build machines. For iOS, enable Push Notifications on the App ID,
 upload APNs credentials in the OneSignal dashboard, and keep `aps-environment` as `production`
-for TestFlight/App Store builds (the checked-in entitlement already uses `production`).
+for TestFlight/App Store builds (`App.entitlements`). Debug uses `development`
+(`App.debug.entitlements`) so an Xcode run on a device can receive sandbox pushes.
 
 Verify on physical devices: sign in on the Capacitor app, confirm the user appears under
 OneSignal → Audience with the account id as External ID, send a dashboard test push, then

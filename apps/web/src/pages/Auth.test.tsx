@@ -321,21 +321,66 @@ it("leaves the password form unchanged without email codes", async () => {
   expect(host.querySelector('a[href="/sign-up"]')).not.toBeNull();
 });
 
-it("hides the Sign up link when signupsOpen is false while keeping Continue with Evolve and email/password sign-in", async () => {
+it.each(["in", "up"] as const)(
+  "hides sign-up and email fields behind a discreet Admin sign in toggle when Evolve SSO is active on %s",
+  async (mode) => {
+    vi.mocked(fetchAuthCapabilities).mockResolvedValue({
+      sso: null,
+      passwordAuth: true,
+      passwordReset: false,
+      resetUrl: null,
+      emailCode: false,
+      evolveSsoUrl: "https://evolve.ocsc.me/sso",
+      signupsOpen: false,
+    });
+    vi.mocked(authClient.signIn.email).mockResolvedValue({ data: {}, error: null } as never);
+    await render(mode);
+    expect(host.querySelector("h1")!.textContent).toBe("Sign in to OCSC Intelligence");
+    expect(host.textContent).toContain("Continue with");
+    expect(host.textContent).not.toContain("or sign in with email");
+    expect(host.textContent).not.toContain("Create account");
+    expect(host.textContent).not.toContain("Sign up");
+    expect(host.querySelector('input[name="name"]')).toBeNull();
+    expect(host.querySelector('input[name="email"]')).toBeNull();
+    expect(host.querySelector('input[type="password"]')).toBeNull();
+    expect(host.querySelector('a[href="/sign-up"]')).toBeNull();
+
+    const adminToggle = button("Admin sign in");
+    expect(adminToggle).toBeDefined();
+    expect(adminToggle.getAttribute("aria-expanded")).toBe("false");
+    await act(async () => adminToggle.click());
+    expect(adminToggle.getAttribute("aria-expanded")).toBe("true");
+    expect(host.textContent).not.toContain("or sign in with email");
+    expect(host.textContent).not.toContain("Create account");
+    expect(host.textContent).not.toContain("Sign up");
+    expect(host.querySelector('input[name="name"]')).toBeNull();
+    expect(host.querySelector('input[name="email"]')).not.toBeNull();
+    expect(host.querySelector('input[type="password"]')).not.toBeNull();
+    expect(host.querySelector('button[type="submit"]')!.textContent).toBe("Sign in");
+
+    await enter(host.querySelector('input[name="email"]'), "review@ocsc.me");
+    await enter(host.querySelector('input[type="password"]'), "example-password");
+    await submit();
+    expect(authClient.signIn.email).toHaveBeenCalledWith({
+      email: "review@ocsc.me",
+      password: "example-password",
+    });
+  },
+);
+
+it("forces sign-in on /sign-up when signupsOpen is false without Evolve SSO", async () => {
   vi.mocked(fetchAuthCapabilities).mockResolvedValue({
     sso: null,
     passwordAuth: true,
     passwordReset: false,
     resetUrl: null,
     emailCode: false,
-    evolveSsoUrl: "https://evolve.ocsc.me/sso",
     signupsOpen: false,
   });
-  await render("in");
-  expect(host.textContent).toContain("Continue with");
-  expect(host.textContent).toContain("or sign in with email");
-  expect(host.querySelector('input[name="email"]')).not.toBeNull();
-  expect(host.querySelector('input[type="password"]')).not.toBeNull();
+  await render("up");
+  expect(host.querySelector("h1")!.textContent).toBe("Sign in to OCSC Intelligence");
+  expect(host.querySelector('input[name="name"]')).toBeNull();
+  expect(host.querySelector('button[type="submit"]')!.textContent).toBe("Sign in");
   expect(host.querySelector('a[href="/sign-up"]')).toBeNull();
-  expect(host.textContent).not.toContain("Sign up");
+  expect(host.textContent).not.toContain("Create account");
 });
