@@ -964,6 +964,9 @@ export function PluginsOverlay({
     const microsoft = item.connectorId === "microsoft";
     const sharePoint = microsoft && item.slug === "sharepoint";
     const outlook = microsoft && item.slug === "outlook";
+    const outlookCalendar = microsoft && item.slug === "outlook-calendar";
+    const microsoftTeams = microsoft && item.slug === "microsoft-teams";
+    const microsoftTodo = microsoft && item.slug === "microsoft-todo";
 
     return (
       <div data-testid="connection-detail" className="space-y-5">
@@ -1080,6 +1083,37 @@ export function PluginsOverlay({
               never send, move or delete mail. Only your own one-to-one chats with your own
               assistants can use it, never group chats, Slack or Teams conversations or messages
               from other assistants.
+            </Trans>
+          </p>
+        ) : null}
+
+        {outlookCalendar ? (
+          <p data-testid="outlook-calendar-privacy" className="text-[13px] text-muted-foreground">
+            <Trans>
+              Assistants can read your calendar, compare free/busy availability with colleagues
+              without ever exposing what anyone else is attending, and — with your approval —
+              create, edit, delete, or respond to meetings. Only your own one-to-one chats with your
+              own assistants can use it.
+            </Trans>
+          </p>
+        ) : null}
+
+        {microsoftTeams ? (
+          <p data-testid="microsoft-teams-privacy" className="text-[13px] text-muted-foreground">
+            <Trans>
+              Read-only: assistants can read your Teams chats, channel posts, replies, and meeting
+              transcripts, but never send, edit, or delete messages. Only your own one-to-one chats
+              with your own assistants can use it.
+            </Trans>
+          </p>
+        ) : null}
+
+        {microsoftTodo ? (
+          <p data-testid="microsoft-todo-privacy" className="text-[13px] text-muted-foreground">
+            <Trans>
+              Assistants can read your Microsoft To Do lists and tasks, and — with your approval —
+              add, edit, complete, or delete tasks. Only your own one-to-one chats with your own
+              assistants can use it.
             </Trans>
           </p>
         ) : null}
@@ -1988,10 +2022,7 @@ export function PluginsOverlay({
 
         {loading ? (
           <div className="grid flex-1 place-items-center" aria-busy="true">
-            <Spinner
-              className="size-5 text-muted-foreground"
-              aria-label={t`Loading connectors…`}
-            />
+            <Spinner className="size-5 text-muted-foreground" aria-label={t`Loading connectors…`} />
           </div>
         ) : null}
 

@@ -3,12 +3,18 @@ import type { PrismaClient } from "@rakazo/db";
 import type { PluginConnectionRow } from "./composio-connector.js";
 import { planLiveConnectionSync } from "./composio-connector.js";
 import type { ExecutorDeps } from "./executor-deps.js";
+import { OUTLOOK_CALENDAR_PROVIDER } from "./microsoft-calendar.js";
 import { SHAREPOINT_PROVIDER } from "./microsoft-connector.js";
 import { OUTLOOK_PROVIDER } from "./microsoft-mail.js";
+import { TEAMS_PROVIDER } from "./microsoft-teams.js";
+import { TODO_PROVIDER } from "./microsoft-todo.js";
 
-/** Apps holding a person's own mail and files, reachable only from their private chat. */
+/** Apps holding a person's own mail, calendar, Teams, tasks and files, reachable only from their private chat. */
 const PRIVATE_APPS = [
   { connectorId: "microsoft", provider: OUTLOOK_PROVIDER },
+  { connectorId: "microsoft", provider: OUTLOOK_CALENDAR_PROVIDER },
+  { connectorId: "microsoft", provider: TEAMS_PROVIDER },
+  { connectorId: "microsoft", provider: TODO_PROVIDER },
   { connectorId: "microsoft", provider: SHAREPOINT_PROVIDER },
 ];
 

@@ -15,6 +15,15 @@ import { runAsSystem, runAsTenant } from "@rakazo/db";
 import { getLogger } from "@rakazo/logging";
 import { combineSignals, sanitizeConnectorError } from "./connector-safety.js";
 import { extractOutlookSignatureHtml } from "./email-html.js";
+import type { CalendarGraph } from "./microsoft-calendar.js";
+import {
+  assertCalendarRoute,
+  calendarTools,
+  OUTLOOK_CALENDAR_PROVIDER,
+  OUTLOOK_CALENDAR_SCOPES,
+  OUTLOOK_CALENDAR_TOOL_NAMES,
+  runCalendarTool,
+} from "./microsoft-calendar.js";
 import type { MailGraph, Recipient } from "./microsoft-mail.js";
 import {
   address,
@@ -26,6 +35,24 @@ import {
   runMailTool,
 } from "./microsoft-mail.js";
 import { OUTLOOK_SEND_SCOPES } from "./microsoft-mail-send.js";
+import type { TeamsGraph } from "./microsoft-teams.js";
+import {
+  assertTeamsRead,
+  runTeamsTool,
+  TEAMS_PROVIDER,
+  TEAMS_SCOPES,
+  TEAMS_TOOL_NAMES,
+  teamsTools,
+} from "./microsoft-teams.js";
+import type { TodoGraph } from "./microsoft-todo.js";
+import {
+  assertTodoRoute,
+  runTodoTool,
+  TODO_PROVIDER,
+  TODO_SCOPES,
+  TODO_TOOL_NAMES,
+  todoTools,
+} from "./microsoft-todo.js";
 import { isVitestRuntime } from "./test-runtime.js";
 import { readBodyCapped } from "./web-ssrf.js";
 
@@ -70,6 +97,24 @@ const MICROSOFT_APPS = {
     logo: "/apps/outlook.svg",
     scopes: OUTLOOK_SCOPES,
     keywords: "outlook microsoft email mail inbox",
+  },
+  [OUTLOOK_CALENDAR_PROVIDER]: {
+    name: "Outlook Calendar",
+    logo: "/apps/outlook-calendar.svg",
+    scopes: OUTLOOK_CALENDAR_SCOPES,
+    keywords: "outlook calendar microsoft meetings schedule events availability",
+  },
+  [TEAMS_PROVIDER]: {
+    name: "Microsoft Teams",
+    logo: "/apps/teams.svg",
+    scopes: TEAMS_SCOPES,
+    keywords: "microsoft teams chat channels messages transcripts meetings",
+  },
+  [TODO_PROVIDER]: {
+    name: "Microsoft To Do",
+    logo: "/apps/microsoft-todo.svg",
+    scopes: TODO_SCOPES,
+    keywords: "microsoft to do todo tasks list checklist",
   },
 } as const;
 type MicrosoftApp = keyof typeof MICROSOFT_APPS;
@@ -525,11 +570,14 @@ export class MicrosoftConnector implements ManagedConnectorProvider {
       id: { in: connections.map((connection) => connection.id) },
       status: "connected",
     });
-    return rows.flatMap((row) =>
-      appOf(row) === OUTLOOK_PROVIDER
-        ? outlookTools(routeFor(row.id))
-        : this.toolsFor(row.id, savedFolders(row.metadata)),
-    );
+    return rows.flatMap((row) => {
+      const app = appOf(row);
+      if (app === OUTLOOK_PROVIDER) return outlookTools(routeFor(row.id));
+      if (app === OUTLOOK_CALENDAR_PROVIDER) return calendarTools(routeFor(row.id));
+      if (app === TEAMS_PROVIDER) return teamsTools(routeFor(row.id));
+      if (app === TODO_PROVIDER) return todoTools(routeFor(row.id));
+      return this.toolsFor(row.id, savedFolders(row.metadata));
+    });
   }
 
   private toolsFor(connectionId: string, folders: SharePointFolder[]): ConnectorTool[] {
@@ -584,7 +632,13 @@ export class MicrosoftConnector implements ManagedConnectorProvider {
     const tool = call.route?.toolName ?? call.tool;
     const wanted: MicrosoftApp = tool.startsWith("outlook_")
       ? OUTLOOK_PROVIDER
-      : SHAREPOINT_PROVIDER;
+      : tool.startsWith("calendar_")
+        ? OUTLOOK_CALENDAR_PROVIDER
+        : tool.startsWith("teams_")
+          ? TEAMS_PROVIDER
+          : tool.startsWith("todo_")
+            ? TODO_PROVIDER
+            : SHAREPOINT_PROVIDER;
     const allowed = context.connectedConnections?.some(
       (connection) =>
         connection.id === connectionId &&
@@ -600,6 +654,21 @@ export class MicrosoftConnector implements ManagedConnectorProvider {
     }
     if (wanted === OUTLOOK_PROVIDER && !OUTLOOK_TOOL_NAMES.includes(tool)) {
       yield { type: "error", message: "Outlook is read-only here: that request was refused." };
+      return;
+    }
+    if (wanted === OUTLOOK_CALENDAR_PROVIDER && !OUTLOOK_CALENDAR_TOOL_NAMES.includes(tool)) {
+      yield { type: "error", message: "Outlook Calendar refused that unknown request." };
+      return;
+    }
+    if (wanted === TEAMS_PROVIDER && !TEAMS_TOOL_NAMES.includes(tool)) {
+      yield {
+        type: "error",
+        message: "Microsoft Teams is read-only here: that request was refused.",
+      };
+      return;
+    }
+    if (wanted === TODO_PROVIDER && !TODO_TOOL_NAMES.includes(tool)) {
+      yield { type: "error", message: "Microsoft To Do refused that unknown request." };
       return;
     }
     let token: string | undefined;
@@ -621,6 +690,29 @@ export class MicrosoftConnector implements ManagedConnectorProvider {
           tool,
           call.args,
         );
+        return;
+      }
+      if (wanted === OUTLOOK_CALENDAR_PROVIDER) {
+        const calToken = await this.accessToken(row, context);
+        token = calToken;
+        const account = metadataRecord(row.metadata).account as StoredTokens["account"];
+        yield* runCalendarTool(
+          this.calendarGraph(calToken, context.signal, account?.email),
+          tool,
+          call.args,
+        );
+        return;
+      }
+      if (wanted === TEAMS_PROVIDER) {
+        const teamsToken = await this.accessToken(row, context);
+        token = teamsToken;
+        yield* runTeamsTool(this.teamsGraph(teamsToken, context.signal), tool, call.args);
+        return;
+      }
+      if (wanted === TODO_PROVIDER) {
+        const todoToken = await this.accessToken(row, context);
+        token = todoToken;
+        yield* runTodoTool(this.todoGraph(todoToken, context.signal), tool, call.args);
         return;
       }
       const folders = savedFolders(row.metadata);
@@ -1301,20 +1393,107 @@ export class MicrosoftConnector implements ManagedConnectorProvider {
     signal?: AbortSignal,
     options: { app?: string; headers?: Record<string, string> } = {},
   ): Promise<T> {
+    return this.graphRequest<T>(token, "GET", path, signal, options);
+  }
+
+  private async graphRequest<T>(
+    token: string,
+    method: "GET" | "POST" | "PATCH" | "DELETE",
+    path: string,
+    signal?: AbortSignal,
+    options: {
+      app?: string;
+      headers?: Record<string, string>;
+      body?: unknown;
+      allow204?: boolean;
+    } = {},
+  ): Promise<T> {
     const app = options.app ?? "SharePoint";
+    const abort = combineSignals(signal, AbortSignal.timeout(REQUEST_TIMEOUT_MS));
+    const hasBody = options.body !== undefined;
+    const response = await this.fetch()(`${GRAPH}${path}`, {
+      method,
+      headers: {
+        ...options.headers,
+        authorization: `Bearer ${token}`,
+        accept: "application/json",
+        ...(hasBody ? { "content-type": "application/json" } : {}),
+      },
+      ...(hasBody ? { body: JSON.stringify(options.body) } : {}),
+      signal: abort,
+    });
+    if (response.status === 204 && options.allow204) return {} as T;
+    const text = new TextDecoder().decode(await readBodyCapped(response, MAX_JSON_BYTES, abort));
+    if (!response.ok) throw graphError(app, response.status, text);
+    return (text ? JSON.parse(text) : {}) as T;
+  }
+
+  private async graphText(
+    token: string,
+    path: string,
+    signal?: AbortSignal,
+    options: { app?: string; headers?: Record<string, string> } = {},
+  ): Promise<string> {
+    const app = options.app ?? "Microsoft Teams";
     const abort = combineSignals(signal, AbortSignal.timeout(REQUEST_TIMEOUT_MS));
     const response = await this.fetch()(`${GRAPH}${path}`, {
       method: "GET",
       headers: {
         ...options.headers,
         authorization: `Bearer ${token}`,
-        accept: "application/json",
       },
       signal: abort,
     });
     const text = new TextDecoder().decode(await readBodyCapped(response, MAX_JSON_BYTES, abort));
     if (!response.ok) throw graphError(app, response.status, text);
-    return (text ? JSON.parse(text) : {}) as T;
+    return text;
+  }
+
+  private calendarGraph(
+    token: string,
+    signal: AbortSignal | undefined,
+    mailbox?: string,
+  ): CalendarGraph {
+    return {
+      mailbox,
+      request: (method, path, options) => {
+        assertCalendarRoute(method, path);
+        return this.graphRequest(token, method, path, signal, {
+          app: "Outlook Calendar",
+          body: options?.body,
+          headers: options?.headers,
+          allow204: options?.allow204,
+        });
+      },
+    };
+  }
+
+  /** Strictly GET-only client for Microsoft Teams; never sends, edits, or deletes messages. */
+  private teamsGraph(token: string, signal: AbortSignal | undefined): TeamsGraph {
+    return {
+      json: (path, headers) => {
+        assertTeamsRead(path);
+        return this.graphJson(token, path, signal, { app: "Microsoft Teams", headers });
+      },
+      text: (path, headers) => {
+        assertTeamsRead(path);
+        return this.graphText(token, path, signal, { app: "Microsoft Teams", headers });
+      },
+    };
+  }
+
+  private todoGraph(token: string, signal: AbortSignal | undefined): TodoGraph {
+    return {
+      request: (method, path, options) => {
+        assertTodoRoute(method, path);
+        return this.graphRequest(token, method, path, signal, {
+          app: "Microsoft To Do",
+          body: options?.body,
+          headers: options?.headers,
+          allow204: options?.allow204,
+        });
+      },
+    };
   }
 
   /**
@@ -1496,7 +1675,16 @@ function graphError(app: string, status: number, text: string): Error {
     const parsed = JSON.parse(text) as { error?: { message?: string } };
     if (parsed.error?.message) message = parsed.error.message;
   } catch {}
-  const thing = app === "Outlook" ? "that email, folder or attachment" : "that item";
+  const thing =
+    app === "Outlook"
+      ? "that email, folder or attachment"
+      : app === "Outlook Calendar"
+        ? "that calendar or event"
+        : app === "Microsoft Teams"
+          ? "that chat, channel, message or transcript"
+          : app === "Microsoft To Do"
+            ? "that task list or task"
+            : "that item";
   if (status === 404) return new Error(`${app} could not find ${thing}.`);
   if (status === 403) return new Error(`${app} refused access to ${thing} for this person.`);
   return new Error(`${app} returned ${message}`);

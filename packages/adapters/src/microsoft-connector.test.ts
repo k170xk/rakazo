@@ -419,7 +419,7 @@ describe("MicrosoftConnector", () => {
     return events;
   }
 
-  it("lists both Microsoft apps, each with its own sign-in", async () => {
+  it("lists all Microsoft apps, each with its own sign-in", async () => {
     const connector = new MicrosoftConnector(
       CONFIG,
       { connection: { findMany: vi.fn(async () => []) } } as unknown as PrismaClient,
@@ -428,13 +428,46 @@ describe("MicrosoftConnector", () => {
     expect((await connector.catalog(context)).map((item) => item.slug)).toEqual([
       "sharepoint",
       "outlook",
+      "outlook-calendar",
+      "microsoft-teams",
+      "microsoft-todo",
     ]);
     expect((await connector.catalog(context, "email")).map((item) => item.slug)).toEqual([
       "outlook",
     ]);
+    expect((await connector.catalog(context, "calendar")).map((item) => item.slug)).toEqual([
+      "outlook-calendar",
+    ]);
+    expect((await connector.catalog(context, "teams")).map((item) => item.slug)).toEqual([
+      "microsoft-teams",
+    ]);
+    expect((await connector.catalog(context, "todo")).map((item) => item.slug)).toEqual([
+      "microsoft-todo",
+    ]);
     const started = await connector.begin({ provider: "outlook", redirectUrl: "ignored" }, context);
     expect(new URL(started.authorizationUrl!).searchParams.get("scope")).toBe(
       "openid profile offline_access User.Read Mail.ReadWrite",
+    );
+    const calStarted = await connector.begin(
+      { provider: "outlook-calendar", redirectUrl: "ignored" },
+      context,
+    );
+    expect(new URL(calStarted.authorizationUrl!).searchParams.get("scope")).toContain(
+      "Calendars.ReadWrite",
+    );
+    const teamsStarted = await connector.begin(
+      { provider: "microsoft-teams", redirectUrl: "ignored" },
+      context,
+    );
+    expect(new URL(teamsStarted.authorizationUrl!).searchParams.get("scope")).not.toMatch(
+      /Write|Send/i,
+    );
+    const todoStarted = await connector.begin(
+      { provider: "microsoft-todo", redirectUrl: "ignored" },
+      context,
+    );
+    expect(new URL(todoStarted.authorizationUrl!).searchParams.get("scope")).toContain(
+      "Tasks.ReadWrite",
     );
   });
 

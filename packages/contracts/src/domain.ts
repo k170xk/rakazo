@@ -2339,10 +2339,22 @@ export const COMPANY_APPS = [
   },
   { slug: "outlook", name: "Outlook", logo: "/apps/outlook.svg", aliases: ["outlook"] },
   {
+    slug: "outlook-calendar",
+    name: "Outlook Calendar",
+    logo: "/apps/outlook-calendar.svg",
+    aliases: ["outlook_calendar", "microsoft_calendar"],
+  },
+  {
     slug: "microsoft-teams",
     name: "Microsoft Teams",
     logo: "/apps/teams.svg",
     aliases: ["microsoft_teams", "microsoftteams"],
+  },
+  {
+    slug: "microsoft-todo",
+    name: "Microsoft To Do",
+    logo: "/apps/microsoft-todo.svg",
+    aliases: ["microsoft_todo", "ms_todo"],
   },
   {
     slug: "autodesk-forma",
