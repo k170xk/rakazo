@@ -668,6 +668,15 @@ export function TodoBoardDialog({ onClose }: { onClose: () => void }) {
                                   setDropTarget(undefined);
                                 }}
                                 onOpen={() => setEditing(item)}
+                                onArchive={
+                                  item.status === "done"
+                                    ? () =>
+                                        run(
+                                          () => queries.todos.archive.call({ itemId: item.id }),
+                                          t`Could not archive it.`,
+                                        )
+                                    : undefined
+                                }
                                 onMove={
                                   phone
                                     ? (next) => {
@@ -706,7 +715,7 @@ export function TodoBoardDialog({ onClose }: { onClose: () => void }) {
                   onArchive={async () => {
                     await run(
                       () => queries.todos.archive.call({ itemId: editing.id }),
-                      t`Could not delete it.`,
+                      t`Could not archive it.`,
                     );
                     setEditing(null);
                   }}
@@ -803,6 +812,7 @@ function TodoCard({
   onDragStart,
   onDragEnd,
   onOpen,
+  onArchive,
   onMove,
 }: {
   item: TodoItem;
@@ -810,6 +820,8 @@ function TodoCard({
   onDragStart: (event: DragEvent) => void;
   onDragEnd: () => void;
   onOpen: () => void;
+  /** Done cards can leave the board without opening the editor. */
+  onArchive?: () => void;
   /** Shown where dragging is unavailable (touch screens). */
   onMove?: (status: TodoStatus) => void;
 }) {
@@ -886,21 +898,44 @@ function TodoCard({
             <span className="truncate">{item.source.label}</span>
           </span>
         ) : null}
-        {onMove ? (
-          <NativeSelect
-            size="sm"
-            className="ms-auto"
-            aria-label={t`Move to`}
-            data-testid="todo-move"
-            value={item.status}
-            onChange={(event) => onMove(event.target.value as TodoStatus)}
-          >
-            {TODO_STATUSES.map((value) => (
-              <NativeSelectOption key={value} value={value}>
-                {columns[value]}
-              </NativeSelectOption>
-            ))}
-          </NativeSelect>
+        {onArchive || onMove ? (
+          <div className="ms-auto flex items-center gap-1">
+            {onArchive ? (
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-xs"
+                draggable={false}
+                aria-label={t`Archive`}
+                data-testid="todo-archive"
+                onDragStart={(event) => {
+                  event.preventDefault();
+                  event.stopPropagation();
+                }}
+                onClick={(event) => {
+                  event.stopPropagation();
+                  onArchive();
+                }}
+              >
+                <Archive />
+              </Button>
+            ) : null}
+            {onMove ? (
+              <NativeSelect
+                size="sm"
+                aria-label={t`Move to`}
+                data-testid="todo-move"
+                value={item.status}
+                onChange={(event) => onMove(event.target.value as TodoStatus)}
+              >
+                {TODO_STATUSES.map((value) => (
+                  <NativeSelectOption key={value} value={value}>
+                    {columns[value]}
+                  </NativeSelectOption>
+                ))}
+              </NativeSelect>
+            ) : null}
+          </div>
         ) : null}
       </div>
     </div>
@@ -1072,8 +1107,8 @@ function TodoEditDialog({
               disabled={saving}
               onClick={() => void act(onArchive)}
             >
-              <Trash2 />
-              <Trans>Delete</Trans>
+              <Archive />
+              <Trans>Archive</Trans>
             </Button>
             <div className="flex gap-2">
               <Button type="button" variant="outline" onClick={onClose}>

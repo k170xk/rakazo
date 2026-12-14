@@ -163,6 +163,19 @@ describe("to-do items", () => {
     expect(new Set(titles).size).toBe(4);
   });
 
+  it("archives a card that is already done", async () => {
+    const { prisma } = fakePrisma();
+    const item = await createTodoItem(prisma, ME, {
+      title: "Sent the drawings",
+      status: "done",
+      origin: "user",
+    });
+    const archived = await archiveTodoItem(prisma, ME, item.id);
+    expect(archived.status).toBe("done");
+    expect(archived.archivedAt).not.toBeNull();
+    expect(await listTodoItems(prisma, ME)).toEqual([]);
+  });
+
   it("archives and restores instead of losing items", async () => {
     const { prisma } = fakePrisma();
     const item = await createTodoItem(prisma, ME, { title: "Old", origin: "ai" });

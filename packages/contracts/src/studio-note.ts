@@ -279,7 +279,7 @@ export function openStudioNote(
     const which = id ? `${named} (todoListId ${id})` : named;
     line = input.blank
       ? `The person is in the To-do studio${which}. The board is empty. When they ask to add tasks, including from a document, a spreadsheet or their email, add them to this list with todo_add. Pass list_id ${id || "personal"}. Do not start another list unless they ask.`
-      : `The person is in the To-do studio${which}. This is the to-do list they are looking at. When they ask to add, move, update or remove tasks, do it on this list with todo_list, todo_add, todo_update and todo_archive. Pass list_id ${id || "personal"}. Do not start another list unless they ask.`;
+      : `The person is in the To-do studio${which}. This is the to-do list they are looking at. When they ask to add, move, update or remove tasks, do it on this list with todo_list, todo_add, todo_update and todo_archive. Cards already marked done can be archived: list them with include_done or status done, then todo_archive. Pass list_id ${id || "personal"}. Do not start another list unless they ask.`;
   } else if (input.blank || !id) {
     line =
       "The person is in the App Studio. No app is open and the canvas is blank. When they ask for an app, build it here.";

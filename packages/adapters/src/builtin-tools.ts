@@ -1521,7 +1521,11 @@ export const builtinAgentTools: ConnectorTool[] = [
           description: "personal, or the todoListId of another list they have open.",
         },
         status: { type: "string", enum: ["todo", "in_progress", "waiting", "done"] },
-        include_done: { type: "boolean", description: "Include done items." },
+        include_done: {
+          type: "boolean",
+          description:
+            "Include done items. Pass true when archiving or changing cards that are already done.",
+        },
       },
     },
   },
@@ -1677,7 +1681,7 @@ export const builtinAgentTools: ConnectorTool[] = [
   {
     name: "todo_archive",
     description:
-      "Remove a to-do item from the board when it is no longer needed. It is archived, so the person can restore it.",
+      "Archive a to-do item so it leaves the board, including one whose status is already done. The person can restore it. Done items are omitted from todo_list unless include_done is true or status is done.",
     inputSchema: {
       type: "object",
       properties: { item_id: { type: "string" } },
