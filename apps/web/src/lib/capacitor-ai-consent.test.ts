@@ -84,6 +84,31 @@ describe("Capacitor AI consent", () => {
     expect(allow).not.toHaveBeenCalled();
   });
 
+  it("does not open the dialog again after it is closed", async () => {
+    setCapacitorNativeForTest(true);
+    const allow = vi.fn();
+    const first = ensureCapacitorAiConsent({
+      uses: ["model"],
+      spaceId: "space-1",
+      status: async () => status,
+      allow,
+    });
+    await Promise.resolve();
+    expect(getAiConsentPrompt()).not.toBeNull();
+    answerAiConsentPrompt(false);
+    await expect(first).rejects.toBeInstanceOf(AiConsentBlocked);
+
+    const second = ensureCapacitorAiConsent({
+      uses: ["model"],
+      spaceId: "space-1",
+      status: async () => status,
+      allow,
+    });
+    await expect(second).rejects.toBeInstanceOf(AiConsentBlocked);
+    expect(getAiConsentPrompt()).toBeNull();
+    expect(allow).not.toHaveBeenCalled();
+  });
+
   it("keeps prompts separate across Spaces", async () => {
     setCapacitorNativeForTest(true);
     const allow = vi.fn(async () => undefined);

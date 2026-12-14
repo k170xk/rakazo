@@ -13,6 +13,82 @@ export class AiConsentBlocked extends Error {
 }
 
 const pendingAiConsent = new Map<string, Promise<void>>();
+/** Closed disclosures, so a later action in this page does not ask again. */
+const declinedAiConsent = new Set<string>();
+const DECLINED_AI_CONSENT_KEY = "rakazo.aiConsent.declined";
+
+function declineStorage(): Storage | null {
+  try {
+    if (typeof localStorage === "undefined") return null;
+    return localStorage;
+  } catch {
+    return null;
+  }
+}
+
+function readStoredDeclines(): Set<string> {
+  const storage = declineStorage();
+  if (!storage) return new Set();
+  try {
+    const parsed = JSON.parse(storage.getItem(DECLINED_AI_CONSENT_KEY) ?? "[]") as unknown;
+    return new Set(
+      Array.isArray(parsed)
+        ? parsed.filter((item): item is string => typeof item === "string")
+        : [],
+    );
+  } catch {
+    return new Set();
+  }
+}
+
+function writeStoredDeclines(keys: Set<string>) {
+  const storage = declineStorage();
+  if (!storage) return;
+  try {
+    if (keys.size === 0) storage.removeItem(DECLINED_AI_CONSENT_KEY);
+    else storage.setItem(DECLINED_AI_CONSENT_KEY, JSON.stringify([...keys]));
+  } catch {
+    // Private mode can reject storage; the in-memory set still covers this page.
+  }
+}
+
+function aiConsentDecisionKey(
+  coalesceKey: string | undefined,
+  status: { scope: string; version: string },
+  recipientKey: string,
+) {
+  return [coalesceKey ?? "", status.scope, status.version, recipientKey].join("\u0000");
+}
+
+function declineRemembered(key: string) {
+  return declinedAiConsent.has(key) || readStoredDeclines().has(key);
+}
+
+function rememberDecline(key: string) {
+  declinedAiConsent.add(key);
+  const stored = readStoredDeclines();
+  stored.add(key);
+  writeStoredDeclines(stored);
+}
+
+function forgetDecline(key: string) {
+  if (!declinedAiConsent.delete(key) && !readStoredDeclines().has(key)) return;
+  declinedAiConsent.delete(key);
+  const stored = readStoredDeclines();
+  stored.delete(key);
+  writeStoredDeclines(stored);
+}
+
+/** Clears remembered closes. Tests only. */
+export function resetAiDataConsentForTest() {
+  pendingAiConsent.clear();
+  declinedAiConsent.clear();
+  try {
+    declineStorage()?.removeItem(DECLINED_AI_CONSENT_KEY);
+  } catch {
+    // Storage can be unavailable in private mode.
+  }
+}
 
 /** Only user actions that can start AI processing need a foreground disclosure. */
 export function aiDataUsesForProcedure(procedure: string, input?: unknown): AiDataUse[] {
@@ -76,20 +152,28 @@ export async function ensureAiDataConsent(options: {
   try {
     const status = await options.status();
     for (const recipient of status.recipients) {
-      if (recipient.allowed || !options.uses.includes(recipient.use)) continue;
-      const key = [options.coalesceKey ?? "", status.scope, status.version, recipient.key].join(
-        "\u0000",
-      );
+      const key = aiConsentDecisionKey(options.coalesceKey, status, recipient.key);
+      if (recipient.allowed) {
+        forgetDecline(key);
+        continue;
+      }
+      if (!options.uses.includes(recipient.use)) continue;
+      // Closing the disclosure blocks the send without asking again on the next
+      // step of work-space and team setup. Account settings can still allow it.
+      if (declineRemembered(key)) throw new Error(AI_CONSENT_REQUIRED);
       let pending = pendingAiConsent.get(key);
       if (!pending) {
         pending = (async () => {
-          if (!(await options.prompt(recipient, status.privacyUrl)))
+          if (!(await options.prompt(recipient, status.privacyUrl))) {
+            rememberDecline(key);
             throw new Error(AI_CONSENT_REQUIRED);
+          }
           await options.allow({
             scope: status.scope,
             version: status.version,
             keys: [recipient.key],
           });
+          forgetDecline(key);
         })().finally(() => {
           if (pendingAiConsent.get(key) === pending) pendingAiConsent.delete(key);
         });

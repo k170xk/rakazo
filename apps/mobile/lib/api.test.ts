@@ -6,6 +6,7 @@ import type { RpcInput } from "@rakazo/contracts";
 import {
   dismissableAskMessageIds,
   isServerUnreachable,
+  resetAiDataConsentForTest,
   withLiveStreamingProgress,
 } from "@rakazo/core";
 import * as SecureStore from "expo-secure-store";
@@ -95,6 +96,7 @@ describe("mobile API authentication", () => {
   });
 
   beforeEach(async () => {
+    resetAiDataConsentForTest();
     vi.restoreAllMocks();
     vi.mocked(SecureStore.getItemAsync).mockReset();
     vi.mocked(SecureStore.setItemAsync).mockReset();

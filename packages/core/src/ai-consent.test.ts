@@ -1,6 +1,6 @@
 import type { AiConsentStatus } from "@rakazo/contracts";
 import { AI_DISCLOSURE_VERSION } from "@rakazo/contracts";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   AiConsentBlocked,
   aiConsentTarget,
@@ -9,6 +9,7 @@ import {
   aiPrivacyLinks,
   ensureAiDataConsent,
   groupAiRecipients,
+  resetAiDataConsentForTest,
 } from "./ai-consent.js";
 
 const status: AiConsentStatus = {
@@ -35,6 +36,10 @@ const status: AiConsentStatus = {
 };
 
 describe("foreground AI consent", () => {
+  beforeEach(() => {
+    resetAiDataConsentForTest();
+  });
+
   it("identifies a failed preflight separately from a dispatched mutation failure", async () => {
     const check = ensureAiDataConsent({
       uses: ["model"],
@@ -69,6 +74,59 @@ describe("foreground AI consent", () => {
       }),
     ).rejects.toThrow();
     expect(allow).not.toHaveBeenCalled();
+  });
+  it("asks once when the disclosure is closed", async () => {
+    const prompt = vi.fn(async () => false);
+    const check = () =>
+      ensureAiDataConsent({
+        uses: ["model", "memory"],
+        status: async () => status,
+        prompt,
+        allow: vi.fn(),
+      });
+    await expect(check()).rejects.toThrow();
+    await expect(check()).rejects.toThrow();
+    expect(prompt).toHaveBeenCalledOnce();
+  });
+  it("keeps a closed disclosure closed after the page reloads", async () => {
+    const store = new Map<string, string>();
+    vi.stubGlobal("localStorage", {
+      getItem: (key: string) => store.get(key) ?? null,
+      setItem: (key: string, value: string) => {
+        store.set(key, value);
+      },
+      removeItem: (key: string) => {
+        store.delete(key);
+      },
+    });
+    try {
+      const declined = await import("./ai-consent.js");
+      await expect(
+        declined.ensureAiDataConsent({
+          uses: ["model"],
+          status: async () => status,
+          prompt: async () => false,
+          allow: vi.fn(),
+        }),
+      ).rejects.toThrow();
+      vi.resetModules();
+      const reloaded = await import("./ai-consent.js");
+      const prompt = vi.fn(async () => false);
+      await expect(
+        reloaded.ensureAiDataConsent({
+          uses: ["model"],
+          status: async () => status,
+          prompt,
+          allow: vi.fn(),
+        }),
+      ).rejects.toThrow();
+      expect(prompt).not.toHaveBeenCalled();
+    } finally {
+      store.clear();
+      vi.unstubAllGlobals();
+      vi.resetModules();
+      resetAiDataConsentForTest();
+    }
   });
   it("only grants the disclosed feature after explicit permission, bound to the account and version", async () => {
     const order: string[] = [];

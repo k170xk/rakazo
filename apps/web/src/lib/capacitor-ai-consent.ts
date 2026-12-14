@@ -4,7 +4,7 @@
  */
 
 import type { AiConsentStatus, AiDataUse, AiRecipient, SettingsScope } from "@rakazo/contracts";
-import { aiConsentTarget, ensureAiDataConsent } from "@rakazo/core";
+import { aiConsentTarget, ensureAiDataConsent, resetAiDataConsentForTest } from "@rakazo/core";
 
 type CapacitorBridge = {
   isNativePlatform?: () => boolean;
@@ -115,6 +115,7 @@ export function resetCapacitorAiConsentForTest() {
   }
   promptListeners.clear();
   nativeOverride = null;
+  resetAiDataConsentForTest();
 }
 
 /**
