@@ -568,16 +568,15 @@ function SpaceShell() {
     botsRef,
     {
       rpc,
-      activeBotId,
-      activeGroupId,
-      openChat: (alert) => {
-        setMobileSidebarOpen(false);
-        navigateKeepingDocument(alert.groupId ? `/app/g/${alert.groupId}` : `/app/${alert.botId}`);
-      },
-      onAnnouncement: () =>
-        void queryClient.invalidateQueries({ queryKey: PENDING_ANNOUNCEMENTS_KEY }),
+    activeBotId,
+    activeGroupId,
+    openChat: (alert) => {
+      setMobileSidebarOpen(false);
+      navigateKeepingDocument(alert.groupId ? `/app/g/${alert.groupId}` : `/app/${alert.botId}`);
     },
-  );
+    onAnnouncement: () =>
+      void queryClient.invalidateQueries({ queryKey: PENDING_ANNOUNCEMENTS_KEY }),
+  });
   const { speakingMessageId, speakMessage } = useReadAloud({
     active,
     snapshot,
@@ -768,15 +767,22 @@ function SpaceShell() {
     [bootstrapMe, botSections, bots, groups, spaces],
   );
   const sidebarSort = useSidebarSort(userId);
+  // The switcher lists every space; the roster under it is only the one that is on.
+  const rosterSpaces = useMemo(() => {
+    const activeId = bootstrapMe?.spaceId;
+    if (!activeId) return sidebarSpaces;
+    const active = sidebarSpaces.filter((space) => space.id === activeId);
+    return active.length > 0 ? active : sidebarSpaces;
+  }, [bootstrapMe?.spaceId, sidebarSpaces]);
   const sidebarGroups = useMemo(
     () =>
       sidebarGroupsForSpaces(
-        sidebarSpaces,
+        rosterSpaces,
         miniSidebar ? "" : search.query,
         { pinned: t`Pinned`, unassigned: t`Unassigned` },
         sidebarSort,
       ),
-    [sidebarSpaces, search.query, miniSidebar, t, sidebarSort],
+    [rosterSpaces, search.query, miniSidebar, t, sidebarSort],
   );
   // The Dock badge ignores the roster search box: a filter must not hide unread chats.
   const unreadChatCount = useMemo(
@@ -1438,6 +1444,10 @@ function SpaceShell() {
           navigate({ search: searchString(next) }, { replace: true });
         }}
         openSpaceChat={openSpaceChat}
+        spaces={sidebarSpaces}
+        activeSpaceId={bootstrapMe?.spaceId}
+        spaceMenuAnchor={dialogs.spaceMenuAnchor}
+        setSpaceMenu={dialogs.setSpaceMenu}
       />
       ) : null}
 

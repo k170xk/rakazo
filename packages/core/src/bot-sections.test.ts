@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { groupBotsForSidebar, reorderBotTo } from "./bot-sections.js";
+import {
+  groupBotsForSidebar,
+  reorderBotTo,
+  spaceIsWaiting,
+  spaceSwitcherUsesSegments,
+  spaceSwitcherVisible,
+} from "./bot-sections.js";
 
 const sections = [
   { id: "work", name: "Work" },
@@ -75,5 +81,25 @@ describe("reorderBotTo", () => {
   it("leaves the list alone when either agent is missing or unchanged", () => {
     expect(reorderBotTo(bots, "a", "missing")).toBe(bots);
     expect(reorderBotTo(bots, "a", "a")).toBe(bots);
+  });
+});
+
+describe("space switcher rules", () => {
+  it("hides the row for one space and segments two or three", () => {
+    expect(spaceSwitcherVisible(1)).toBe(false);
+    expect(spaceSwitcherVisible(2)).toBe(true);
+    expect(spaceSwitcherUsesSegments(2)).toBe(true);
+    expect(spaceSwitcherUsesSegments(3)).toBe(true);
+    expect(spaceSwitcherUsesSegments(4)).toBe(false);
+  });
+
+  it("marks a space waiting for unread chats or agents waiting on the person", () => {
+    expect(spaceIsWaiting({ bots: [{ unread: false, status: "idle" }], groups: [] })).toBe(false);
+    expect(spaceIsWaiting({ bots: [{ unread: true, status: "idle" }] })).toBe(true);
+    expect(spaceIsWaiting({ bots: [], groups: [{ unread: true }] })).toBe(true);
+    expect(spaceIsWaiting({ bots: [{ unread: false, status: "waiting_input" }] })).toBe(true);
+    expect(
+      spaceIsWaiting({ bots: [{ unread: false, status: "idle", threadStatus: "waiting_takeover" }] }),
+    ).toBe(true);
   });
 });

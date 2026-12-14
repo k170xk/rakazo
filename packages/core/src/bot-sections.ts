@@ -67,3 +67,32 @@ export function reorderBotTo<T extends { id: string }>(
   reordered.splice(targetIndex, 0, source);
   return reordered;
 }
+
+/** Two or three spaces sit side by side; four or more open a menu. */
+export const SPACE_SWITCHER_SEGMENT_MAX = 3;
+
+/** True when the spaces row should appear at all. */
+export function spaceSwitcherVisible(spaceCount: number): boolean {
+  return spaceCount > 1;
+}
+
+/** True when spaces should be a one-tap segmented control rather than a menu. */
+export function spaceSwitcherUsesSegments(spaceCount: number): boolean {
+  return spaceCount >= 2 && spaceCount <= SPACE_SWITCHER_SEGMENT_MAX;
+}
+
+type WaitingBot = { unread?: boolean; status?: string; threadStatus?: string };
+type WaitingGroup = { unread?: boolean };
+
+/** True when a space has an unread chat or an agent waiting on the person. */
+export function spaceIsWaiting(space: {
+  bots: readonly WaitingBot[];
+  groups?: readonly WaitingGroup[];
+}): boolean {
+  for (const bot of space.bots) {
+    if (bot.unread) return true;
+    const status = bot.threadStatus ?? bot.status;
+    if (status === "waiting_input" || status === "waiting_takeover") return true;
+  }
+  return (space.groups ?? []).some((group) => group.unread === true);
+}

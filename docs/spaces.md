@@ -5,8 +5,8 @@ and one for home.
 
 ## Create a space
 
-Choose **Create** (the **+** at the top of the sidebar), then **New private space**. You switch
-to it from the sidebar, and each space has its own bots, groups and sections.
+Choose **Create** (the **+** at the top of the sidebar), then **New team**. Switch
+spaces with the control above **Pinned**; each space has its own bots, groups and sections.
 
 Most people only need one. Add a space when work must stay apart: a client, a side project, or
 personal life.
@@ -32,8 +32,8 @@ available in all your spaces too, unless you narrow them with **Available in**.
 
 ## Customize one space
 
-Right-click a space in the sidebar and choose **Settings**, or open **Settings → General** and choose
-**Manage** next to the space.
+Right-click the active space above **Pinned** and choose **Settings**, or open **Settings → General**
+and choose **Manage** next to the space.
 
 There you can rename the space, or give it its own **Models**, **Voice**, **Approvals** or **Vault**
 with **Customize**. **Use defaults** goes back to your account settings.

@@ -27,7 +27,7 @@ import {
   Star,
   UsersRound,
 } from "lucide-react";
-import type { CSSProperties, ReactNode } from "react";
+import type { CSSProperties, ReactNode, RefObject } from "react";
 import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { IconTooltip } from "../../components/IconTooltip";
@@ -62,6 +62,7 @@ import { SpaceSearchResults } from "../SpaceSearch";
 import type { SettingsSection, ShellOverlay } from "../shell-overlay";
 import { readShellOverlay } from "../shell-overlay";
 import { SidebarHeader } from "./sidebar-header";
+import { SpaceSwitcher, type SwitcherSpace } from "./space-switcher";
 import type { SidebarSearch } from "./use-sidebar-search";
 
 /** Focuses the search box once it renders, its text selected so typing replaces it. */
@@ -112,6 +113,10 @@ export function ShellSidebar({
   openApps,
   openDocuments,
   openSpaceChat,
+  spaces,
+  activeSpaceId,
+  spaceMenuAnchor,
+  setSpaceMenu,
 }: {
   isMobile: boolean;
   mobileOpen: boolean;
@@ -149,6 +154,10 @@ export function ShellSidebar({
   /** Opens the newest Word, PowerPoint or Excel file in its studio. */
   openDocuments: (format: DocumentFormat) => void;
   openSpaceChat: (spaceId: string, path: string) => void;
+  spaces: readonly SwitcherSpace[];
+  activeSpaceId: string | undefined;
+  spaceMenuAnchor: RefObject<HTMLElement | null>;
+  setSpaceMenu: (menu: { id: string; position: { x: number; y: number } }) => void;
 }) {
   const { t } = useLingui();
   const {
@@ -228,6 +237,14 @@ export function ShellSidebar({
           setNewSpaceOpen={setNewSpaceOpen}
           setCreateBotOpen={setCreateBotOpen}
           setCreateWorkSpaceOpen={setCreateWorkSpaceOpen}
+        />
+        <SpaceSwitcher
+          spaces={spaces}
+          activeSpaceId={activeSpaceId}
+          mini={mini}
+          openSpaceChat={openSpaceChat}
+          spaceMenuAnchor={spaceMenuAnchor}
+          setSpaceMenu={setSpaceMenu}
         />
         {mini ||
         !(

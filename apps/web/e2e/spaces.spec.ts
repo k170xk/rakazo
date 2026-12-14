@@ -30,16 +30,14 @@ test("a new space auto-completes onboarding, is renamed in its settings, and is 
   // Model is already connected, so onboarding skips the form and lands in Chief.
   await completeOnboarding(page);
   await expect(page).toHaveURL(/\/app\//);
-  await expect(sidebar.getByText("Typo space", { exact: true })).toBeVisible();
-  const occupied = sidebar
-    .locator('[data-sidebar-group^="space:"]')
-    .filter({ hasText: "Typo space" });
-  await expect(occupied.getByRole("button", { name: /^Chief/ })).toBeVisible();
-  await expect(sidebar.getByRole("button", { name: /^Chief/ })).toHaveCount(2);
+  const switcher = sidebar.getByTestId("space-switcher");
+  await expect(switcher).toBeVisible();
+  await expect(switcher.getByText("Typo space", { exact: true })).toBeVisible();
+  await expect(sidebar.getByRole("button", { name: /^Chief/ })).toHaveCount(1);
   await captureScreenshot(page, testInfo, "new-space-after-onboarding");
 
-  // The space menu's Settings opens the Space section, where it is renamed in place.
-  await sidebar.getByRole("button", { name: "Actions for Typo space" }).click();
+  // Right-click the active space in the switcher for Settings, then rename in place.
+  await switcher.getByText("Typo space", { exact: true }).click({ button: "right" });
   await expect(page.getByRole("menuitem", { name: "Rename space" })).toHaveCount(0);
   await page.getByRole("menuitem", { name: "Settings" }).click();
   const settings = page.getByTestId("user-settings");
@@ -50,8 +48,8 @@ test("a new space auto-completes onboarding, is renamed in its settings, and is 
   await captureScreenshot(page, testInfo, "space-settings-rename");
   await spaceName.press("Enter");
   await expect(settings.getByRole("heading", { name: "Temporary" })).toBeVisible();
-  await expect(sidebar.getByText("Temporary", { exact: true })).toBeVisible();
-  await expect(sidebar.getByText("Typo space", { exact: true })).toHaveCount(0);
+  await expect(switcher.getByText("Temporary", { exact: true })).toBeVisible();
+  await expect(switcher.getByText("Typo space", { exact: true })).toHaveCount(0);
 
   // An occupied space is deleted with its bots after one confirmation naming them.
   await settings.getByRole("button", { name: "Delete space" }).click();
@@ -61,11 +59,11 @@ test("a new space auto-completes onboarding, is renamed in its settings, and is 
   await expect(deleteSpaceDialog).toBeVisible();
   await captureScreenshot(page, testInfo, "delete-space-dialog");
   await deleteSpaceDialog.getByRole("button", { name: "Delete", exact: true }).click();
-  await expect(sidebar.getByText("Temporary", { exact: true })).toHaveCount(0);
+  await expect(sidebar.getByTestId("space-switcher")).toHaveCount(0);
   await expect(page).not.toHaveURL(/\/onboarding/);
   await expect(sidebar.getByRole("button", { name: /^Chief/ })).toHaveCount(1);
   await page.reload();
-  await expect(sidebar.getByText("Temporary", { exact: true })).toHaveCount(0);
+  await expect(sidebar.getByTestId("space-switcher")).toHaveCount(0);
 
   // A stale onboarding URL recovers without duplicating the bot.
   await page.goto("/onboarding");
@@ -93,14 +91,12 @@ test("deleting the last agent in a space stays in the app after first use", {
   await dialog.getByRole("button", { name: "Create team", exact: true }).click();
   await page.waitForURL(/\/(onboarding|app)/);
   await completeOnboarding(page);
-  await expect(sidebar.getByText("Side", { exact: true })).toBeVisible();
+  const switcher = sidebar.getByTestId("space-switcher");
+  await expect(switcher.getByText("Side", { exact: true })).toBeVisible();
 
   // Delete the only bot in the new space: the app must stay put instead of
   // forcing onboarding again.
-  const sideBot = sidebar
-    .locator('[data-sidebar-group^="space:"]')
-    .filter({ hasText: "Side" })
-    .getByRole("button", { name: /^Chief/ });
+  const sideBot = sidebar.getByRole("button", { name: /^Chief/ });
   await sideBot.click({ button: "right" });
   await page.getByRole("menuitem", { name: "Delete" }).click();
   const deleteDialog = page.getByRole("alertdialog", { name: /Delete Chief/ });
@@ -110,18 +106,18 @@ test("deleting the last agent in a space stays in the app after first use", {
   await expect(page).not.toHaveURL(/\/onboarding/);
   await page.reload();
   await expect(page).not.toHaveURL(/\/onboarding/);
-  await expect(sidebar.getByRole("button", { name: "Open Side" })).toBeVisible();
+  await expect(switcher.getByText("Side", { exact: true })).toBeVisible();
   await expect(
     page.locator("main").getByRole("button", { name: "New agent", exact: true }),
   ).toBeVisible();
 
-  await sidebar.getByRole("button", { name: "Actions for Side" }).click();
+  await switcher.getByText("Side", { exact: true }).click({ button: "right" });
   await page.getByRole("menuitem", { name: "Delete space" }).click();
   await page
     .getByRole("alertdialog", { name: "Delete Side?" })
     .getByRole("button", { name: "Delete", exact: true })
     .click();
-  await expect(sidebar.getByText("Side", { exact: true })).toHaveCount(0);
+  await expect(sidebar.getByTestId("space-switcher")).toHaveCount(0);
   await sidebar.getByRole("button", { name: /^Archived/ }).click();
   await expect(sidebar.getByText("Chief", { exact: true })).toBeVisible();
 });

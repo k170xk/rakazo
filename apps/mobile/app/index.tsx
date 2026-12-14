@@ -32,6 +32,7 @@ import { InboxListFooter, SWIPE_ROWS, useInboxRenderItem } from "../components/i
 import { CompactRowsContext, SelectedChatContext } from "../components/inbox-rows";
 import { OrganizationTitleMenu } from "../components/organization-menu";
 import { PickChatPane } from "../components/pick-chat-pane";
+import { SpaceSwitcher } from "../components/space-switcher";
 import { useUnreadJumpPills } from "../components/unread-jump-overlay";
 import { fetchSpaceActivity } from "../lib/activity";
 import { loadActivityMode, saveActivityMode } from "../lib/activity-mode";
@@ -467,26 +468,32 @@ function Home({ embedded, onSelectSpace, onShareSelect }: InboxPaneProps & { emb
     [shownSpaces, me, visible, visibleGroups, botSections, t, locale],
   );
   usePublishSearchInbox(inboxSpaces, me !== null);
+  // The switcher lists every space; the inbox under it is only the one that is on.
+  const activeInboxSpaces = useMemo(() => {
+    const activeId = me?.spaceId;
+    if (!activeId) return inboxSpaces;
+    const active = inboxSpaces.filter((space) => space.id === activeId);
+    return active.length > 0 ? active : inboxSpaces;
+  }, [inboxSpaces, me?.spaceId]);
   const listData = useMemo((): InboxItem[] => {
     // Only bot threads support importing shares; use the same rows for every target.
     if (onShareSelect)
       return spaceInboxItems(
-        inboxSpaces
+        activeInboxSpaces
           .filter((space) => space.bots.length > 0)
           .map((space) => ({ ...space, groups: [] })),
         collapsed,
       );
     // Android pins sit above the list; iOS keeps rows with native swipe and context menus.
-    const otherSpaces = shownSpaces.filter((space) => space.id !== me?.spaceId);
     const pinned: PinnedChat[] = [
-      ...[...visible, ...otherSpaces.flatMap((space) => space.bots)]
+      ...visible
         .filter((bot) => bot.pinned)
         .map((bot) => ({ kind: "bot" as const, bot })),
-      ...[...visibleGroups, ...otherSpaces.flatMap((space) => space.groups)]
+      ...visibleGroups
         .filter((group) => group.pinned)
         .map((group) => ({ kind: "group" as const, group })),
     ];
-    const sidebarSpaces = inboxSpaces.map((space) => ({
+    const sidebarSpaces = activeInboxSpaces.map((space) => ({
       ...space,
       bots: space.bots.filter((bot) => SWIPE_ROWS || !bot.pinned),
       groups: space.groups.filter((group) => SWIPE_ROWS || !group.pinned),
@@ -494,10 +501,9 @@ function Home({ embedded, onSelectSpace, onShareSelect }: InboxPaneProps & { emb
     const items: InboxItem[] = spaceInboxItems(sidebarSpaces, collapsed, me?.spaceId);
     return !SWIPE_ROWS && pinned.length > 0 ? [{ type: "pinned", chats: pinned }, ...items] : items;
   }, [
-    inboxSpaces,
+    activeInboxSpaces,
     collapsed,
     me?.spaceId,
-    shownSpaces,
     visible,
     visibleGroups,
     locale,
@@ -837,6 +843,22 @@ function Home({ embedded, onSelectSpace, onShareSelect }: InboxPaneProps & { emb
           title={headerTitle?.()}
         />
       )}
+      {!onShareSelect ? (
+        <View
+          style={{
+            paddingLeft: columnInsets.left,
+            paddingRight: columnInsets.right,
+          }}
+        >
+          <SpaceSwitcher
+            spaces={inboxSpaces}
+            activeSpaceId={me?.spaceId}
+            busy={spaceBusy}
+            onSelect={(spaceId) => void chooseInboxSpace(spaceId)}
+            onDelete={confirmDeleteSpace}
+          />
+        </View>
+      ) : null}
 
       <SelectedChatContext.Provider value={embedded ? selectedChatId : null}>
         <CompactRowsContext.Provider value={compactRows}>

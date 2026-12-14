@@ -106,6 +106,23 @@ describe("spaceInboxItems", () => {
     ]);
   });
 
+  it("drops the space name heading when only the active space is listed", () => {
+    const personal = space({
+      id: "space-1",
+      name: "Personal",
+      isDefault: true,
+      hasContent: true,
+      bots: [{ ...bot, pinned: true }, { ...bot, id: "loose" }],
+    });
+    const headings = spaceInboxItems([personal])
+      .filter((item) => item.type === "heading")
+      .map((item) => ({ title: item.title, hasSpace: Boolean(item.space) }));
+    expect(headings).toEqual([
+      { title: "Pinned", hasSpace: false },
+      { title: "Unassigned", hasSpace: false },
+    ]);
+  });
+
   it("keeps the only empty default space visible without offering deletion", () => {
     const personal = space({ isDefault: true, canDelete: true });
     const items = spaceInboxItems([personal]);

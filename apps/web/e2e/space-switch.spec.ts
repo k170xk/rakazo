@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { captureScreenshot, completeOnboarding, signup } from "./helpers";
 
-test("opening an agent in another space switches in place, without a page reload", async ({
+test("switching spaces from the top control remounts in place, without a page reload", async ({
   page,
 }, testInfo) => {
   const stamp = Date.now();
@@ -25,7 +25,10 @@ test("opening an agent in another space switches in place, without a page reload
   expect(created.ok()).toBe(true);
   const { json: scout } = (await created.json()) as { json: { id: string } };
   await page.reload();
-  await expect(page.getByRole("button", { name: /Scout/ }).first()).toBeVisible();
+  const switcher = page.getByTestId("space-switcher");
+  await expect(switcher).toBeVisible();
+  await expect(page.getByTestId(`space-switcher-item-${space.id}`)).toBeVisible();
+  await expect(page.getByRole("button", { name: /Scout/ })).toHaveCount(0);
 
   // A reload would drop this marker; an in-place switch keeps it. The observer
   // records any moment the sidebar lost its bots while the screen was not being
@@ -40,9 +43,10 @@ test("opening an agent in another space switches in place, without a page reload
       if (!sidebar?.textContent?.includes("Scout") && !held) w.visibleBlanks! += 1;
     }).observe(document.body, { childList: true, subtree: true, characterData: true });
   });
-  await page.getByRole("button", { name: /Scout/ }).first().click();
+  await page.getByTestId(`space-switcher-item-${space.id}`).click();
   await page.waitForURL(`**/app/${scout.id}`);
   await expect(page.getByPlaceholder("Message Scout")).toBeVisible();
+  await expect(page.getByRole("button", { name: /Scout/ }).first()).toBeVisible();
   expect(
     await page.evaluate(
       () => (window as unknown as { spaceSwitchMarker?: boolean }).spaceSwitchMarker,

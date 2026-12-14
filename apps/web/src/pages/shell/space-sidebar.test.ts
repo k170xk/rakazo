@@ -145,6 +145,21 @@ describe("sidebarGroupsForSpaces", () => {
     });
   });
 
+  it("drops space name headings when only the active space is passed", () => {
+    const groups = sidebarGroupsForSpaces(
+      [
+        {
+          ...space("space-1", "Personal"),
+          bots: [{ ...chat("a", "Alpha"), pinned: true }, chat("b", "Beta")],
+        },
+      ],
+      "",
+      { pinned: "Pinned", unassigned: "Unassigned" },
+    );
+    expect(groups.map((group) => group.title)).toEqual(["Pinned", "Unassigned"]);
+    expect(groups.every((group) => group.showLock === false)).toBe(true);
+  });
+
   it("keeps the space menu for a member who cannot rename or delete, for Settings", () => {
     const groups = sidebarGroupsForSpaces(
       [space("space-1", "Personal", { canRename: true }), space("space-2", "Shared")],
