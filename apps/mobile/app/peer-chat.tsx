@@ -23,6 +23,7 @@ import { openMobileArtifact } from "../lib/artifact-open";
 import { useI18n } from "../lib/i18n";
 import { isInlineImageBlock } from "../lib/inline-image";
 import { native, useResolvedAppearance, useThemedStyles } from "../lib/native";
+import { iosAtLeast } from "../lib/native-controls";
 import { useSideInsets } from "../lib/side-insets";
 import { errorText } from "../lib/user-error";
 
@@ -79,14 +80,36 @@ export default function PeerChat() {
 
   const chat = state.kind === "ready" ? state.chat : null;
   const peerName = displayName(chat?.peerBotName ?? params.peerBotName, t("Agent"));
+  // Pop a pushed card, dismiss a sheet, or go home when nothing is behind this screen.
+  function close() {
+    if (router.canDismiss()) router.dismiss();
+    else if (router.canGoBack()) router.back();
+    else router.replace("/");
+  }
   return (
     <View style={[styles.screen, sideInsets]}>
       <Stack.Screen
         options={{
           ...glassHeaderOptions(""),
+          // The system back chevron is hidden so this read-only chat closes with an X.
+          // iOS 26 draws bar buttons only from native items; a custom header view is not
+          // shown, which left this screen with no close control and no way back.
           headerBackVisible: false,
+          gestureEnabled: true,
           headerTitleAlign: "center",
-          headerLeft: () => <SheetCloseButton onPress={() => router.back()} />,
+          ...(iosAtLeast(26)
+            ? {
+                unstable_headerLeftItems: () => [
+                  {
+                    type: "button" as const,
+                    label: t("Close"),
+                    icon: { type: "sfSymbol" as const, name: "xmark" as const },
+                    variant: "plain" as const,
+                    onPress: close,
+                  },
+                ],
+              }
+            : { headerLeft: () => <SheetCloseButton onPress={close} /> }),
           headerTitle: () => (
             <View style={styles.pill}>
               <Text
