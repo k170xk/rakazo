@@ -74,6 +74,20 @@ describe("browser notifications", () => {
     expect(shouldNotifyBrowser(event({ payload: { role: "user", blocks: [] } }), context())).toBe(
       false,
     );
+    expect(
+      shouldNotifyBrowser(
+        event({ payload: { role: "bot", blocks: [{ kind: "ask", text: "Which city?" }] } }),
+        context(),
+      ),
+    ).toBe(false);
+    expect(
+      shouldNotifyBrowser(
+        event({
+          payload: { role: "bot", blocks: [{ kind: "choice", question: "Which city?" }] },
+        }),
+        context(),
+      ),
+    ).toBe(false);
     expect(shouldNotifyBrowser(event({ type: "run.completed" }), context())).toBe(false);
     expect(shouldNotifyBrowser(event({ threadId: "other-thread" }), context())).toBe(false);
     expect(shouldNotifyBrowser(event({ seq: 7 }), context())).toBe(false);

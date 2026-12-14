@@ -191,13 +191,11 @@ export function BotSettings({
   const savedDescriptionRef = useRef(bot.description ?? "");
   const [color, setColor] = useState(bot.color);
   const [avatarSet, setAvatarSet] = useState(() => resolveBotAvatarSet(bot.avatarSet));
-  const [notifyOnFinish, setNotifyOnFinish] = useState(bot.notifyOnFinish ?? true);
   const acceptedAutomatic = useRef({
     color: bot.color,
     avatarSet: resolveBotAvatarSet(bot.avatarSet),
-    notifyOnFinish: bot.notifyOnFinish ?? true,
   });
-  const automaticRevision = useRef({ color: 0, avatarSet: 0, notifyOnFinish: 0 });
+  const automaticRevision = useRef({ color: 0, avatarSet: 0 });
   const [computerMode, setComputerMode] = useState(bot.computerMode);
   const [memoryScope, setMemoryScope] = useState(bot.memoryScope);
   const [autoSpeak, setAutoSpeak] = useState(bot.autoSpeak);
@@ -277,14 +275,13 @@ export function BotSettings({
         description?: string;
         color?: string;
         avatarSet?: BotAvatarSet;
-        notifyOnFinish?: boolean;
         fleetManagement?: boolean;
         crossSpaceCommunication?: boolean;
         dailyCheckIns?: boolean;
         disabledBuiltinTools?: string[];
         baseDisabledBuiltinTools?: string[];
       },
-      revisions?: { color: number; avatarSet: number; notifyOnFinish: number },
+      revisions?: { color: number; avatarSet: number },
     ) => Promise<void>
   >(async () => undefined);
   // The panel can open on a cached bot. When a newer copy arrives, every field not edited since
@@ -299,15 +296,12 @@ export function BotSettings({
     if (description.trim() === savedDescriptionRef.current) setDescription(bot.description);
     savedDescriptionRef.current = bot.description ?? "";
     const accepted = acceptedAutomatic.current;
-    const nextNotify = bot.notifyOnFinish ?? true;
     if (color === accepted.color) setColor(bot.color);
     const nextAvatarSet = resolveBotAvatarSet(bot.avatarSet);
     if (avatarSet === accepted.avatarSet) setAvatarSet(nextAvatarSet);
-    if (notifyOnFinish === accepted.notifyOnFinish) setNotifyOnFinish(nextNotify);
     acceptedAutomatic.current = {
       color: bot.color,
       avatarSet: nextAvatarSet,
-      notifyOnFinish: nextNotify,
     };
     const saved = JSON.parse(savedAdvanced) as unknown[];
     const next = advancedValues(bot);
@@ -374,14 +368,13 @@ export function BotSettings({
       description?: string;
       color?: string;
       avatarSet?: BotAvatarSet;
-      notifyOnFinish?: boolean;
       fleetManagement?: boolean;
       crossSpaceCommunication?: boolean;
       dailyCheckIns?: boolean;
       disabledBuiltinTools?: string[];
       baseDisabledBuiltinTools?: string[];
     },
-    revisions?: { color: number; avatarSet: number; notifyOnFinish: number },
+    revisions?: { color: number; avatarSet: number },
   ) {
     try {
       setSaving(true);
@@ -405,10 +398,6 @@ export function BotSettings({
       ).trim();
       const nextColor = patchOverrides?.color !== undefined ? patchOverrides.color : color;
       const nextAvatarSet = patchOverrides?.avatarSet ?? avatarSet;
-      const nextNotify =
-        patchOverrides?.notifyOnFinish !== undefined
-          ? patchOverrides.notifyOnFinish
-          : notifyOnFinish;
 
       if (nextName) setName(nextName);
       setDescription(nextDescription);
@@ -422,7 +411,6 @@ export function BotSettings({
         nextAvatarSet !== acceptedAutomatic.current.avatarSet
           ? { avatarSet: nextAvatarSet }
           : {}),
-        notifyOnFinish: nextNotify,
         computerMode,
         memoryScope,
         autoSpeak,
@@ -479,7 +467,6 @@ export function BotSettings({
       acceptedAutomatic.current = {
         color: nextColor,
         avatarSet: nextAvatarSet,
-        notifyOnFinish: nextNotify,
       };
       if (nextName) savedNameRef.current = nextName;
       savedDescriptionRef.current = nextDescription;
@@ -497,11 +484,6 @@ export function BotSettings({
         revisions?.avatarSet === automaticRevision.current.avatarSet
       )
         setAvatarSet(acceptedAutomatic.current.avatarSet);
-      if (
-        patchOverrides?.notifyOnFinish !== undefined &&
-        revisions?.notifyOnFinish === automaticRevision.current.notifyOnFinish
-      )
-        setNotifyOnFinish(acceptedAutomatic.current.notifyOnFinish);
       if (patchOverrides?.crossSpaceCommunication !== undefined)
         setCrossSpaceCommunication(!patchOverrides.crossSpaceCommunication);
       if (patchOverrides?.dailyCheckIns !== undefined)
@@ -535,7 +517,6 @@ export function BotSettings({
     description?: string;
     color?: string;
     avatarSet?: BotAvatarSet;
-    notifyOnFinish?: boolean;
     fleetManagement?: boolean;
     crossSpaceCommunication?: boolean;
     dailyCheckIns?: boolean;
@@ -547,7 +528,6 @@ export function BotSettings({
     pendingSavesRef.current += 1;
     if (patchOverrides?.color !== undefined) automaticRevision.current.color += 1;
     if (patchOverrides?.avatarSet !== undefined) automaticRevision.current.avatarSet += 1;
-    if (patchOverrides?.notifyOnFinish !== undefined) automaticRevision.current.notifyOnFinish += 1;
     const revisions = { ...automaticRevision.current };
     const queuedPatch =
       patchOverrides?.disabledBuiltinTools === undefined
@@ -645,31 +625,6 @@ export function BotSettings({
         </TabsContent>
         {/* Stays mounted so scratchpad and knowledge drafts survive a tab switch. */}
         <TabsContent value="settings" keepMounted data-testid="bot-settings-advanced">
-          <section className="mt-6">
-            <SectionHeading variant="label" className="mb-2">
-              <Trans>Notifications</Trans>
-            </SectionHeading>
-            <div className="flex items-center justify-between gap-3 rounded-xl bg-muted/50 p-4">
-              <div>
-                <label
-                  htmlFor={`${ids}-notify-finish`}
-                  id={`${ids}-notify-finish-label`}
-                  className="text-sm"
-                >
-                  <Trans>When it finishes or needs input</Trans>
-                </label>
-              </div>
-              <Switch
-                id={`${ids}-notify-finish`}
-                checked={notifyOnFinish}
-                aria-labelledby={`${ids}-notify-finish-label`}
-                onCheckedChange={(checked) => {
-                  setNotifyOnFinish(checked);
-                  void enqueueSave({ notifyOnFinish: checked });
-                }}
-              />
-            </div>
-          </section>
           <ErrorBoundary fallback={<SectionLoadFailed />}>
             <Suspense fallback={null}>
               <ScratchpadSection botId={bot.id} bots={bots} />
@@ -961,7 +916,6 @@ export function BotSettings({
                   name,
                   description,
                   color,
-                  notifyOnFinish,
                 });
               }}
             >

@@ -38,7 +38,6 @@ import {
   reduceThreadSnapshot,
 } from "../../lib/thread-events";
 import { transcriptCanSnapAfterFrame, transcriptIsNearEnd } from "../../lib/transcript-scroll";
-import type { useBrowserNotifications } from "./use-browser-notifications";
 import type { ComputerState } from "./use-computer";
 import type { ThreadState } from "./use-thread-state";
 
@@ -84,7 +83,6 @@ export function useThreadSync({
   searchParamsRef,
   refreshBots,
   onInvalidThread,
-  notifyBrowserForEvent,
   markBotReadIfVisible,
   markGroupReadOnReply,
 }: {
@@ -105,7 +103,6 @@ export function useThreadSync({
   searchParamsRef: RefObject<URLSearchParams>;
   refreshBots: (includeArchived?: boolean) => Promise<void>;
   onInvalidThread?: (botId: string) => void;
-  notifyBrowserForEvent: ReturnType<typeof useBrowserNotifications>["notifyBrowserForEvent"];
   markBotReadIfVisible: (botId: string, threadId?: string) => void;
   markGroupReadOnReply: (groupId: string) => void;
 }) {
@@ -427,16 +424,6 @@ export function useThreadSync({
         applyThreadEvent(event, commitSnapshot, commitComputer, snapshotRef, computerRef),
       onEvent: (event, initial) => {
         chatEventHaptic(event, initial.cursor);
-        const currentBot = botsRef.current.find((bot) => bot.id === active.id);
-        notifyBrowserForEvent(
-          event,
-          initial.threadId,
-          initial.cursor,
-          true,
-          currentBot?.name ?? active.name,
-          currentBot?.notifyOnFinish ?? false,
-          false,
-        );
         if (event.type === "thread.cleared") resetHistory();
         if (event.type === "bot.archived") {
           void refreshBots(true).catch(() => undefined);
@@ -498,7 +485,7 @@ export function useThreadSync({
         queryClient.setQueryData(threadKey, left);
       }
     };
-  }, [active?.id, activeThreadId, markBotReadIfVisible, notifyBrowserForEvent]);
+  }, [active?.id, activeThreadId, markBotReadIfVisible]);
 
   useEffect(() => {
     if (!groupId || !activeGroup) return;
@@ -542,16 +529,6 @@ export function useThreadSync({
         ),
       onEvent: (event, initial) => {
         chatEventHaptic(event, initial.cursor);
-        const eventBot = botsRef.current.find((bot) => bot.id === event.botId);
-        notifyBrowserForEvent(
-          event,
-          initial.threadId,
-          initial.cursor,
-          true,
-          eventBot?.name ?? activeGroup.name,
-          true,
-          true,
-        );
         if (event.type === "thread.message.created" && event.payload.role === "bot") {
           markGroupReadOnReply(groupId);
         }
@@ -585,7 +562,7 @@ export function useThreadSync({
       const left = snapshotRef.current;
       if (left?.groupId === groupId) queryClient.setQueryData(threadKey, left);
     };
-  }, [activeGroup?.id, groupId, notifyBrowserForEvent, markGroupReadOnReply]);
+  }, [activeGroup?.id, groupId, markGroupReadOnReply]);
 
   // Memoized children take these, so they stay referentially stable across renders.
   const refreshThreadRef = useRef(refreshThread);

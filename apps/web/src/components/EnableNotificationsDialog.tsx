@@ -93,7 +93,7 @@ export function EnableNotificationsDialog({
     void (async () => {
       try {
         await rpc.notifications
-          .updatePreferences({ inApp: true, push: true })
+          .updatePreferences(native ? { push: true } : { inApp: true })
           .catch(() => undefined);
         if (native) {
           const granted = await requestNativePushPermission();

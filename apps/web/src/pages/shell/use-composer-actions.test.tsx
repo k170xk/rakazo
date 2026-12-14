@@ -78,7 +78,6 @@ function Harness({ extras }: { extras?: Record<string, unknown> }) {
     computerRef: ref<ComputerStatus | null>(null),
     commitComputer: () => undefined,
     clearReadBoundary: () => undefined,
-    flushPendingBrowserNotifications: () => undefined,
   } as Parameters<typeof useComposerActions>[0]);
   return null;
 }

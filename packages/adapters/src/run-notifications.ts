@@ -144,9 +144,17 @@ export async function notifyRun(
   if (!intentEligible(message.kind, notice, routineId)) return;
 
   const category = notificationCategoryFromKind(message.kind);
-  const copy = safeNotificationCopy(message.kind, notice.bot.name, {
+  const safe = safeNotificationCopy(message.kind, notice.bot.name, {
     approval: looksLikeApproval(message.title),
   });
+  // A finished run shows the reply. Questions and failures stay generic.
+  const copy =
+    message.kind === "completion"
+      ? {
+          title: safe.title,
+          body: completionNotificationPreview(message.body) || safe.body,
+        }
+      : safe;
   const runId = message.runId;
   if (!runId) {
     getLogger().error("notification intent missing runId", {

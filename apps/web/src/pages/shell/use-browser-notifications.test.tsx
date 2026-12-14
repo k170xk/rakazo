@@ -7,7 +7,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { RpcClient } from "../../lib/rpc";
 import { useBrowserNotifications } from "./use-browser-notifications";
 
-type Frame = { type: "alert" | "announcement" | "heartbeat"; alert?: ChatAlert; announcementId?: string };
+type Frame = {
+  type: "alert" | "announcement" | "heartbeat";
+  alert?: ChatAlert;
+  announcementId?: string;
+};
 
 class FakeNotification {
   static permission: NotificationPermission = "granted";
@@ -28,7 +32,6 @@ class FakeNotification {
 let streams: Array<{ push: (frame: Frame) => void; fail: (error: unknown) => void }>;
 let signals: AbortSignal[];
 let focused: boolean;
-let visible: boolean;
 let openChat: ReturnType<typeof vi.fn<(alert: ChatAlert) => void>>;
 let onAnnouncement: ReturnType<typeof vi.fn<() => void>>;
 let root: Root;
@@ -127,12 +130,8 @@ beforeEach(() => {
   streams = [];
   signals = [];
   focused = true;
-  visible = true;
   openChat = vi.fn<(alert: ChatAlert) => void>();
   onAnnouncement = vi.fn<() => void>();
-  vi.spyOn(document, "visibilityState", "get").mockImplementation(() =>
-    visible ? "visible" : "hidden",
-  );
   vi.spyOn(document, "hasFocus").mockImplementation(() => focused);
   root = createRoot(document.createElement("div"));
 });
@@ -172,13 +171,27 @@ describe("useBrowserNotifications chat alerts", () => {
     expect(notification!.closed).toBe(true);
   });
 
-  it("leaves the open chat to its own stream", async () => {
-    focused = false;
+  it("stays quiet for the open chat while this window is focused", async () => {
+    focused = true;
     await open({ botId: "bot-b" });
     await send({ kind: "completion" });
     await send({ kind: "failure" });
     await send({ kind: "help" });
+    await send({ kind: "takeover" });
     expect(shown()).toEqual([]);
+  });
+
+  it("alerts for the open chat once the window loses focus", async () => {
+    focused = false;
+    await open({ botId: "bot-b" });
+    await send({ kind: "completion" });
+    await send({ kind: "help", title: "Scout has a question", body: "Question waiting" });
+    await send({ kind: "takeover", title: "Scout needs you", body: "Something needs attention" });
+    expect(shown()).toEqual([
+      ["Scout finished", "The report is ready.", "thread-b:completion"],
+      ["Scout has a question", "Question waiting", "thread-b:help"],
+      ["Scout needs you", "Something needs attention", "thread-b:takeover"],
+    ]);
   });
 
   it("treats an agent's alert from a group as another chat", async () => {
@@ -187,19 +200,17 @@ describe("useBrowserNotifications chat alerts", () => {
     expect(shown()).toHaveLength(1);
   });
 
-  it("skips the open group's alerts", async () => {
-    focused = false;
+  it("skips the open group's alerts while focused", async () => {
+    focused = true;
     await open({ groupId: "group-g" });
     await send({ groupId: "group-g", threadId: "thread-g" });
     expect(shown()).toEqual([]);
   });
 
-  it("alerts for a takeover in the open chat only when the window is in the background", async () => {
-    await open({ botId: "bot-b" });
-    await send({ kind: "takeover" });
-    expect(shown()).toEqual([]);
-    visible = false;
-    await send({ kind: "takeover" });
+  it("alerts for the open group once the window loses focus", async () => {
+    focused = false;
+    await open({ groupId: "group-g" });
+    await send({ groupId: "group-g", threadId: "thread-g" });
     expect(shown()).toHaveLength(1);
   });
 

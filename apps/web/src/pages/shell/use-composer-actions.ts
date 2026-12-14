@@ -83,7 +83,6 @@ export function useComposerActions({
   computerRef,
   commitComputer,
   clearReadBoundary,
-  flushPendingBrowserNotifications,
 }: {
   rpc: ReturnType<typeof createSpaceRpc>;
   /** The chat's open page, whose card a message sent from it replies to. */
@@ -107,7 +106,6 @@ export function useComposerActions({
   computerRef: RefObject<ComputerStatus | null>;
   commitComputer: (next: ComputerStatus | null) => void;
   clearReadBoundary: () => void;
-  flushPendingBrowserNotifications: () => void;
 }) {
   const { t } = useLingui();
   const [pendingAttachments, setPendingAttachments] = useState<PendingAttachment[]>([]);
@@ -430,12 +428,8 @@ export function useComposerActions({
       );
       const groupTarget = plan.rerouteGroupId ?? initialGroupTarget;
       const botTarget = reroutedToGroup ? undefined : initialBotTarget;
-      if (
-        plan.shouldSend &&
-        (groupTarget || botsRef.current.find((bot) => bot.id === botTarget)?.notifyOnFinish)
-      ) {
-        const permissionRequest = requestBrowserNotificationPermission();
-        if (permissionRequest) void permissionRequest.then(flushPendingBrowserNotifications);
+      if (plan.shouldSend) {
+        void requestBrowserNotificationPermission();
       }
       sendingRef.current = true;
       setSending(true);
@@ -624,7 +618,6 @@ export function useComposerActions({
       activeSnapshot?.messages,
       pageSession,
       clearReply,
-      flushPendingBrowserNotifications,
       navigate,
       pendingAttachments,
       sending,

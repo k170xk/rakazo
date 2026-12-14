@@ -104,7 +104,7 @@ describe("notifyRun durable intents", () => {
     upsertNotificationIntent.mockResolvedValue({ id: "intent-1", created: true });
   });
 
-  it("upserts a safe-copy intent and enqueues delivery", async () => {
+  it("upserts a completion intent with the reply preview and enqueues delivery", async () => {
     const { value, enqueue, send, publish } = deps();
     await notifyRun(value, run, message);
     expect(upsertNotificationIntent).toHaveBeenCalledWith(
@@ -113,7 +113,7 @@ describe("notifyRun durable intents", () => {
         kind: "completion",
         category: "updates",
         title: "Scout finished",
-        body: "Work completed",
+        body: "The report is ready.",
         sourceEventKey: "completion:run-1:-",
         runId: "run-1",
       }),
@@ -182,6 +182,19 @@ describe("notifyRun durable intents", () => {
       expect.objectContaining({
         title: "Scout needs approval",
         body: "Approval needed",
+      }),
+    );
+  });
+
+  it("falls back to Work completed when the reply preview is empty", async () => {
+    const { value } = deps();
+    await notifyRun(value, run, { ...message, body: "   " });
+    expect(upsertNotificationIntent).toHaveBeenCalledWith(
+      value.prisma,
+      expect.objectContaining({
+        kind: "completion",
+        title: "Scout finished",
+        body: "Work completed",
       }),
     );
   });

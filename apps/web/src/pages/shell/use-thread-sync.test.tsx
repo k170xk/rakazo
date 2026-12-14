@@ -86,7 +86,6 @@ function syncInput({
     botsRef: ref([]),
     searchParamsRef: ref(new URLSearchParams()),
     refreshBots,
-    notifyBrowserForEvent: vi.fn(),
     markBotReadIfVisible: vi.fn(),
     markGroupReadOnReply: vi.fn(),
   } as unknown as Parameters<typeof useThreadSync>[0];

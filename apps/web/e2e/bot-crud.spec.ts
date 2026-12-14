@@ -104,19 +104,19 @@ test("agent creation, editing, and deletion persist", async ({ page }, testInfo)
   const modelSelect = settings.getByRole("combobox", { name: "Model", exact: true });
   const teamComputer = settings.getByRole("button", { name: "Shared with my agents" });
   const openWork = settings.getByTestId("bot-scratchpad");
-  const notificationsHeading = settings.getByRole("heading", {
-    name: "Notifications",
-    exact: true,
-  });
   await openBotPanelTab(page, "Computer");
-  await expect(notificationsHeading).toHaveCount(0);
+  await expect(settings.getByRole("heading", { name: "Notifications", exact: true })).toHaveCount(
+    0,
+  );
   await expect(modelSelect).toHaveCount(0);
   await expect(settings.getByRole("button", { name: "Export", exact: true })).toHaveCount(0);
   await openBotPanelTab(page, "Settings");
-  await expect(notificationsHeading).toBeVisible();
+  await expect(settings.getByRole("heading", { name: "Notifications", exact: true })).toHaveCount(
+    0,
+  );
   await expect(
     settings.getByRole("switch", { name: "When it finishes or needs input", exact: true }),
-  ).toBeVisible();
+  ).toHaveCount(0);
   await expect(openWork).toHaveCount(0);
   await expect(settings.getByRole("button", { name: "Export", exact: true })).toBeVisible();
   await expect(settings.locator('label[for$="-model"]')).toHaveClass("sr-only");

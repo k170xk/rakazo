@@ -309,7 +309,6 @@ function OpenChat() {
     botsRef: ref([]),
     searchParamsRef: ref(new URLSearchParams()),
     refreshBots: async () => {},
-    notifyBrowserForEvent: vi.fn(),
   } as unknown as Parameters<typeof useThreadSync>[0]);
   return null;
 }

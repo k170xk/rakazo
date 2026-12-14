@@ -135,7 +135,7 @@ it("opens after a short delay with approved copy, then enables preferences befor
   await act(async () => enable.click());
   await act(async () => undefined);
 
-  expect(updatePreferences).toHaveBeenCalledWith({ inApp: true, push: true });
+  expect(updatePreferences).toHaveBeenCalledWith({ inApp: true });
   expect(FakeNotification.requestPermission).toHaveBeenCalledTimes(1);
   expect(onEnabled).toHaveBeenCalledTimes(1);
   expect(localStorage.getItem("rakazo:notifications-prompt:v1:user-1")).toBe("1");
@@ -203,6 +203,7 @@ it("prompts via Capacitor.Plugins.OneSignalCapacitor and binds the user on Allow
   await act(async () => enable?.click());
   await act(async () => undefined);
 
+  expect(updatePreferences).toHaveBeenCalledWith({ push: true });
   expect(initialize).toHaveBeenCalledTimes(1);
   expect(initialize).toHaveBeenCalledWith({ appId: "app-public" });
   expect(permissionNative).toHaveBeenCalled();

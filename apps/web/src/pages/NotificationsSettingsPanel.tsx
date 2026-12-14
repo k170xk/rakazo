@@ -33,7 +33,10 @@ async function readOsPermission(): Promise<BrowserNotificationPermission | undef
   return Notification.permission;
 }
 
-/** Channels, categories, and per-bot completion toggles for the signed-in user. */
+/**
+ * Channels, categories, and a per-agent mute for the signed-in user.
+ * Desktop and the browser own `inApp`; the phone owns `push`.
+ */
 export function NotificationsSettingsPanel() {
   const { t } = useLingui();
   const userId = useQueryUserId();
@@ -92,12 +95,22 @@ export function NotificationsSettingsPanel() {
     }
   }
 
+  async function enableDesktopChannel() {
+    await savePrefs({ inApp: true }, "inApp", async () => {
+      let current = await readOsPermission();
+      if (current === "default") {
+        await requestBrowserNotificationPermission();
+        current = await readOsPermission();
+      }
+      setPermission(current);
+    });
+  }
+
   async function enablePushChannel() {
     await savePrefs({ push: true }, "push", async () => {
       let current = await readOsPermission();
       if (current === "default") {
-        if (native) await requestNativePushPermission();
-        else await requestBrowserNotificationPermission();
+        await requestNativePushPermission();
         current = await readOsPermission();
       }
       setPermission(current);
@@ -133,31 +146,20 @@ export function NotificationsSettingsPanel() {
       ) : null}
 
       <SettingsGroup title={t`Channels`}>
-        <SettingsRow
-          label={<Trans>In-app notifications</Trans>}
-          control={
-            <Switch
-              aria-label={t`In-app notifications`}
-              checked={prefs.inApp}
-              disabled={busyKey !== null || prefsQuery.isPending}
-              onCheckedChange={(checked) => void savePrefs({ inApp: checked }, "inApp")}
-            />
-          }
-        />
-        {pushDenied ? (
-          <SettingsRow
-            label={
-              <div>
-                <p>
-                  <Trans>Push notifications</Trans>
-                </p>
-                <p className="text-[12.5px] text-muted-foreground">
-                  <Trans>Blocked in system settings</Trans>
-                </p>
-              </div>
-            }
-            control={
-              native ? (
+        {native ? (
+          pushDenied ? (
+            <SettingsRow
+              label={
+                <div>
+                  <p>
+                    <Trans>Push notifications</Trans>
+                  </p>
+                  <p className="text-[12.5px] text-muted-foreground">
+                    <Trans>Blocked in system settings</Trans>
+                  </p>
+                </div>
+              }
+              control={
                 <Button
                   variant="ghost"
                   size="sm"
@@ -168,20 +170,48 @@ export function NotificationsSettingsPanel() {
                 >
                   <Trans>Open device settings</Trans>
                 </Button>
-              ) : undefined
+              }
+            />
+          ) : (
+            <SettingsRow
+              label={<Trans>Push notifications</Trans>}
+              control={
+                <Switch
+                  aria-label={t`Push notifications`}
+                  checked={prefs.push}
+                  disabled={busyKey !== null || prefsQuery.isPending || permission === undefined}
+                  onCheckedChange={(checked) => {
+                    if (checked) void enablePushChannel();
+                    else void savePrefs({ push: false }, "push");
+                  }}
+                />
+              }
+            />
+          )
+        ) : pushDenied ? (
+          <SettingsRow
+            label={
+              <div>
+                <p>
+                  <Trans>Notifications</Trans>
+                </p>
+                <p className="text-[12.5px] text-muted-foreground">
+                  <Trans>Blocked in system settings</Trans>
+                </p>
+              </div>
             }
           />
         ) : (
           <SettingsRow
-            label={<Trans>Push notifications</Trans>}
+            label={<Trans>Notifications</Trans>}
             control={
               <Switch
-                aria-label={t`Push notifications`}
-                checked={prefs.push}
+                aria-label={t`Notifications`}
+                checked={prefs.inApp}
                 disabled={busyKey !== null || prefsQuery.isPending || permission === undefined}
                 onCheckedChange={(checked) => {
-                  if (checked) void enablePushChannel();
-                  else void savePrefs({ push: false }, "push");
+                  if (checked) void enableDesktopChannel();
+                  else void savePrefs({ inApp: false }, "inApp");
                 }}
               />
             }
@@ -240,12 +270,18 @@ export function NotificationsSettingsPanel() {
             {botsOpen ? (
               <ChevronDown className="size-4 shrink-0 text-muted-foreground" aria-hidden />
             ) : (
-              <ChevronRight className="size-4 shrink-0 text-muted-foreground rtl:rotate-180" aria-hidden />
+              <ChevronRight
+                className="size-4 shrink-0 text-muted-foreground rtl:rotate-180"
+                aria-hidden
+              />
             )}
           </button>
         </div>
         {botsOpen && bots.length === 0 ? (
-          <p className="px-4 py-3 text-[13px] text-muted-foreground" data-testid="notifications-bot-list">
+          <p
+            className="px-4 py-3 text-[13px] text-muted-foreground"
+            data-testid="notifications-bot-list"
+          >
             <Trans>No bots yet</Trans>
           </p>
         ) : null}

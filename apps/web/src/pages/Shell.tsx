@@ -563,11 +563,8 @@ function SpaceShell() {
     redirectKeepingOverlay,
     openSpaceChat: openSpaceChatRef,
   });
-  const { notifyBrowserForEvent, flushPendingBrowserNotifications } = useBrowserNotifications(
-    bots,
-    botsRef,
-    {
-      rpc,
+  useBrowserNotifications(bots, botsRef, {
+    rpc,
     activeBotId,
     activeGroupId,
     openChat: (alert) => {
@@ -637,7 +634,6 @@ function SpaceShell() {
     searchParamsRef,
     refreshBots,
     onInvalidThread: handleInvalidThread,
-    notifyBrowserForEvent,
     markBotReadIfVisible: read.markBotReadIfVisible,
     markGroupReadOnReply: read.markGroupReadOnReply,
   });
@@ -1017,7 +1013,6 @@ function SpaceShell() {
     computerRef: computerState.computerRef,
     commitComputer,
     clearReadBoundary: read.clearReadBoundary,
-    flushPendingBrowserNotifications,
   });
   const { sending, sendError, stopRun } = composer;
   function openChatSettings(kind: "bot" | "group", id: string) {
@@ -1966,7 +1961,6 @@ function SpaceShell() {
         userId={userId}
         ready={initialBotsLoaded}
         blockedByOverlay={overlay !== null || shortcutsOpen || computerOpen}
-        onEnabled={flushPendingBrowserNotifications}
       />
 
       <StorageDialog

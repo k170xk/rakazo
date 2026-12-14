@@ -35,6 +35,14 @@ const api = vi.hoisted(() => ({
   },
 }));
 
+const push = vi.hoisted(() => ({
+  nativePushAvailable: vi.fn(() => false),
+  nativePushPermissionState: vi.fn(async () => "default" as const),
+  openNativePushSettings: vi.fn(),
+  requestNativePushPermission: vi.fn(async () => false),
+  syncNativePushUser: vi.fn(async () => undefined),
+}));
+
 vi.mock("../lib/rpc", () => ({
   rpc: api,
   rpcForSpace: () => api,
@@ -42,13 +50,7 @@ vi.mock("../lib/rpc", () => ({
   selectedSpaceId: () => null,
 }));
 
-vi.mock("../lib/capacitor-push", () => ({
-  nativePushAvailable: () => false,
-  nativePushPermissionState: vi.fn(async () => "default"),
-  openNativePushSettings: vi.fn(),
-  requestNativePushPermission: vi.fn(async () => false),
-  syncNativePushUser: vi.fn(async () => undefined),
-}));
+vi.mock("../lib/capacitor-push", () => push);
 
 vi.mock("@lingui/react/macro", () => ({
   useLingui: () => ({
@@ -136,6 +138,10 @@ beforeEach(() => {
     });
   }
   vi.stubGlobal("Notification", FakeNotification);
+  push.nativePushAvailable.mockReturnValue(false);
+  push.nativePushPermissionState.mockResolvedValue("default");
+  push.requestNativePushPermission.mockClear();
+  push.syncNativePushUser.mockClear();
   api.notifications.preferences.mockClear();
   api.notifications.updatePreferences.mockClear();
   api.bots.list.mockClear();
@@ -164,7 +170,10 @@ it("toggles preference categories through updatePreferences", async () => {
   await renderPanel();
   const panel = container.querySelector('[data-testid="notifications-settings"]');
   expect(panel).not.toBeNull();
-  expect(panel?.textContent).toContain("In-app notifications");
+  expect(panel?.textContent).toContain("Notifications");
+  expect(panel?.textContent).not.toContain("In-app notifications");
+  expect(panel?.textContent).not.toContain("Push notifications");
+  expect(panel?.textContent).toContain("Choose bots");
   expect(panel?.textContent).toContain("Action needed");
 
   const problems = container.querySelector(
@@ -178,9 +187,45 @@ it("toggles preference categories through updatePreferences", async () => {
   expect(api.notifications.updatePreferences).toHaveBeenCalledWith({ problems: false });
 });
 
-it("keeps Choose bots collapsed until opened, then updates notifyOnFinish", async () => {
+it("turns desktop notifications on by updating inApp then requesting permission", async () => {
+  api.notifications.preferences.mockResolvedValue({ ...preferenceDefaults, inApp: false });
   await renderPanel();
-  expect(container.textContent).not.toContain("Scout");
+  const notifications = container.querySelector(
+    'input[aria-label="Notifications"]',
+  ) as HTMLInputElement;
+  expect(notifications.checked).toBe(false);
+  await act(async () => notifications.click());
+  await act(async () => vi.advanceTimersByTimeAsync(0));
+  expect(api.notifications.updatePreferences).toHaveBeenCalledWith({ inApp: true });
+  expect(
+    (globalThis.Notification as unknown as { requestPermission: ReturnType<typeof vi.fn> })
+      .requestPermission,
+  ).toHaveBeenCalled();
+});
+
+it("mutes one agent from desktop notification settings", async () => {
+  await renderPanel();
+  const choose = container.querySelector(
+    '[data-testid="notifications-choose-bots"]',
+  ) as HTMLButtonElement;
+  expect(choose.getAttribute("aria-expanded")).toBe("false");
+  await act(async () => choose.click());
+  const clerk = container.querySelector(
+    'input[aria-label="Notify when Clerk finishes or needs you"]',
+  ) as HTMLInputElement;
+  expect(clerk.checked).toBe(false);
+  await act(async () => clerk.click());
+  await act(async () => vi.advanceTimersByTimeAsync(0));
+  expect(api.bots.update).toHaveBeenCalledWith({ botId: "bot-2", notifyOnFinish: true });
+});
+
+it("shows push and bot updates on the phone shell", async () => {
+  push.nativePushAvailable.mockReturnValue(true);
+  await renderPanel();
+  expect(container.textContent).toContain("Push notifications");
+  expect(container.textContent).toContain("Choose bots");
+  expect(container.textContent).not.toContain("In-app notifications");
+  expect(container.querySelector('input[aria-label="Notifications"]')).toBeNull();
 
   const choose = container.querySelector(
     '[data-testid="notifications-choose-bots"]',
@@ -198,20 +243,4 @@ it("keeps Choose bots collapsed until opened, then updates notifyOnFinish", asyn
   await act(async () => clerk.click());
   await act(async () => vi.advanceTimersByTimeAsync(0));
   expect(api.bots.update).toHaveBeenCalledWith({ botId: "bot-2", notifyOnFinish: true });
-});
-
-it("turns push on by updating preferences then requesting permission", async () => {
-  api.notifications.preferences.mockResolvedValue({ ...preferenceDefaults, push: false });
-  await renderPanel();
-  const push = container.querySelector(
-    'input[aria-label="Push notifications"]',
-  ) as HTMLInputElement;
-  expect(push.checked).toBe(false);
-  await act(async () => push.click());
-  await act(async () => vi.advanceTimersByTimeAsync(0));
-  expect(api.notifications.updatePreferences).toHaveBeenCalledWith({ push: true });
-  expect(
-    (globalThis.Notification as unknown as { requestPermission: ReturnType<typeof vi.fn> })
-      .requestPermission,
-  ).toHaveBeenCalled();
 });

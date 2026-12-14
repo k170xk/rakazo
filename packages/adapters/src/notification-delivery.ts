@@ -2,6 +2,7 @@ import type { JobPublisher, NotificationMessage, NotificationProvider } from "@r
 import { notificationDeliverJob } from "@rakazo/adapter-kit";
 import type { NotificationCategory } from "@rakazo/contracts";
 import { truncatePlainText } from "@rakazo/core";
+import type { NotificationIntentRow, PrismaClient, ThreadEvents } from "@rakazo/db";
 import {
   claimPendingNotificationIntents,
   countUnreadInboxChats,
@@ -11,9 +12,6 @@ import {
   markNotificationIntentSkipped,
   notificationCategoryAllowed,
   notificationChannelsEnabled,
-  type NotificationIntentRow,
-  type PrismaClient,
-  type ThreadEvents,
 } from "@rakazo/db";
 import { getLogger } from "@rakazo/logging";
 import { notificationIdentity } from "./notification-identity.js";
@@ -130,7 +128,6 @@ async function deliverOne(
     }
   }
 
-  const deliveryId = intent.deliveryId ?? intent.id;
   const kind = parseKind(intent.kind);
   if (!kind) {
     await markNotificationIntentSkipped(deps.prisma, { id: intent.id, reason: "unknown_kind" });
@@ -143,6 +140,21 @@ async function deliverOne(
     return;
   }
 
+  if (kind === "help" && !(await questionStillWaiting(deps.prisma, intent))) {
+    await markNotificationIntentSkipped(deps.prisma, {
+      id: intent.id,
+      reason: "question_answered",
+    });
+    log.info("notification intent skipped", {
+      intentId: intent.id,
+      category,
+      attempt: intent.attempts,
+      outcome: "question_answered",
+    });
+    return;
+  }
+
+  const deliveryId = intent.deliveryId ?? intent.id;
   const bot = await deps.prisma.bot.findFirst({
     where: { id: intent.botId, spaceId: intent.spaceId },
     select: { id: true, name: true, color: true, avatarSet: true },
@@ -213,6 +225,44 @@ async function deliverOne(
       await deps.jobs.enqueue(notificationDeliverJob(intent.id, retryAt));
     }
   }
+}
+
+/**
+ * A help alert is only due while this run is still waiting on that question.
+ * Answering moves the run off `waiting_input`, so a retry about a minute later
+ * must not notify about a question that has already been answered.
+ */
+async function questionStillWaiting(
+  prisma: PrismaClient,
+  intent: NotificationIntentRow,
+): Promise<boolean> {
+  if (!intent.runId) return false;
+  const run = await prisma.run.findFirst({
+    where: { id: intent.runId, spaceId: intent.spaceId },
+    select: { status: true },
+  });
+  if (run?.status !== "waiting_input") return false;
+  if (!intent.messageId) return true;
+  const message = await prisma.message.findFirst({
+    where: { id: intent.messageId, threadId: intent.threadId },
+    select: { blocks: true },
+  });
+  if (!message) return false;
+  const pending = askStillPending(message.blocks);
+  return pending !== false;
+}
+
+/** True when an ask is still open, false when every ask is answered, null when this message has none. */
+function askStillPending(blocks: unknown): boolean | null {
+  if (!Array.isArray(blocks)) return null;
+  let sawAsk = false;
+  for (const block of blocks) {
+    if (!block || typeof block !== "object" || !("kind" in block)) continue;
+    if (block.kind !== "ask") continue;
+    sawAsk = true;
+    if (!("status" in block) || block.status !== "answered") return true;
+  }
+  return sawAsk ? false : null;
 }
 
 async function updatesStillEnabled(

@@ -1,20 +1,9 @@
-import type { Bot, ChatAlert, ProductEvent } from "@rakazo/contracts";
+import type { Bot, ChatAlert } from "@rakazo/contracts";
 import { isRetryableError, retryDelayMs } from "@rakazo/core";
 import type { RefObject } from "react";
-import { useCallback, useEffect, useRef } from "react";
-import {
-  deliverBrowserNotification as deliverNativeBrowserNotification,
-  shouldNotifyBrowser,
-} from "../../lib/browser-notifications";
+import { useEffect, useRef } from "react";
 import { notificationIcon, prepareNotificationIcons } from "../../lib/notification-icon";
 import type { RpcClient } from "../../lib/rpc";
-
-type PendingBrowserNotification = {
-  event: Pick<ProductEvent, "id" | "type" | "threadId" | "botId" | "payload">;
-  botId: string;
-  botName: string;
-  groupNotification: boolean;
-};
 
 type ChatAlertOptions = {
   rpc: Pick<RpcClient, "notifications">;
@@ -26,8 +15,8 @@ type ChatAlertOptions = {
 };
 
 /**
- * Finished-run notifications for the open chat, held until the browser grants permission, and
- * the server's alerts for every other chat.
+ * Server alerts for finished work, questions, and failures. Quiet while this
+ * window is focused on that chat; otherwise raise one system notification.
  */
 export function useBrowserNotifications(
   bots: Bot[],
@@ -50,13 +39,8 @@ export function useBrowserNotifications(
       const isOpen = alert.groupId
         ? alert.groupId === activeGroupId.current
         : !activeGroupId.current && alert.botId === activeBotId.current;
-      // The open chat's own stream alerts for its replies and failures; only a takeover is missed.
-      if (
-        isOpen &&
-        (alert.kind !== "takeover" ||
-          (document.visibilityState === "visible" && document.hasFocus()))
-      )
-        return;
+      // Stay quiet while this window is focused on that chat.
+      if (isOpen && document.hasFocus()) return;
       try {
         const bot = botsRef.current.find((candidate) => candidate.id === alert.botId);
         const icon = bot ? notificationIcon(bot) : undefined;
@@ -113,75 +97,4 @@ export function useBrowserNotifications(
       for (const notification of shown) notification.close();
     };
   }, [rpc]);
-  const notifiedBrowserEvents = useRef(new Set<string>());
-  const pendingBrowserNotifications = useRef(new Map<string, PendingBrowserNotification>());
-  const deliverBrowserNotification = useCallback((pending: PendingBrowserNotification): boolean => {
-    const currentBot = botsRef.current.find((bot) => bot.id === pending.botId);
-    if (!currentBot || typeof Notification === "undefined") return true;
-    const result = deliverNativeBrowserNotification(
-      pending.event,
-      currentBot.name || pending.botName,
-      {
-        enabled: pending.groupNotification || currentBot.notifyOnFinish,
-        pageVisible: document.visibilityState === "visible",
-        windowFocused: document.hasFocus(),
-        permission: Notification.permission,
-        notifiedEventIds: notifiedBrowserEvents.current,
-        show: (title, body, tag) => {
-          const icon = notificationIcon(currentBot);
-          new Notification(title, { body, tag, ...(icon ? { icon } : {}) });
-        },
-      },
-    );
-    return result !== "pending";
-  }, []);
-  const flushPendingBrowserNotifications = useCallback(() => {
-    for (const [threadId, pending] of pendingBrowserNotifications.current) {
-      if (deliverBrowserNotification(pending)) {
-        pendingBrowserNotifications.current.delete(threadId);
-      }
-    }
-  }, [deliverBrowserNotification]);
-  const notifyBrowserForEvent = useCallback(
-    (
-      event: Pick<ProductEvent, "id" | "type" | "threadId" | "seq" | "botId" | "payload">,
-      subscribedThreadId: string | undefined,
-      initialCursor: number,
-      streamReady: boolean,
-      botName: string,
-      enabled: boolean,
-      groupNotification: boolean,
-    ) => {
-      const botId = event.botId;
-      if (typeof botId !== "string") return;
-      const eligible = shouldNotifyBrowser(event, {
-        subscribedThreadId: subscribedThreadId ?? "",
-        initialCursor,
-        streamReady,
-        pageVisible: document.visibilityState === "visible",
-        windowFocused: document.hasFocus(),
-        permission: "granted",
-        notifiedEventIds: notifiedBrowserEvents.current,
-      });
-      if (!eligible || !enabled) return;
-      const pending = {
-        event,
-        botId,
-        botName,
-        groupNotification,
-      } satisfies PendingBrowserNotification;
-      if (typeof Notification === "undefined" || Notification.permission === "denied") return;
-      if (Notification.permission === "default") {
-        pendingBrowserNotifications.current.set(event.threadId, pending);
-        return;
-      }
-      if (deliverBrowserNotification(pending)) {
-        pendingBrowserNotifications.current.delete(event.threadId);
-      } else {
-        pendingBrowserNotifications.current.set(event.threadId, pending);
-      }
-    },
-    [deliverBrowserNotification],
-  );
-  return { notifyBrowserForEvent, flushPendingBrowserNotifications };
 }

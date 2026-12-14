@@ -161,9 +161,7 @@ export async function offerPushConsentOnce(
           void (async () => {
             await markPushConsentPromptSeen(userId);
             await grantPushPermissionConsent(userId);
-            await rpc("notifications/updatePreferences", { inApp: true, push: true }).catch(
-              () => undefined,
-            );
+            await rpc("notifications/updatePreferences", { push: true }).catch(() => undefined);
             await registerPushToken({ requestPermission: true }).catch(() => undefined);
             if (Platform.OS === "ios" && (await readPushOsPermission()) === "denied") {
               void Linking.openSettings().catch(() => undefined);

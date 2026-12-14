@@ -89,7 +89,9 @@ export function shouldNotifyBrowser(
   context: BrowserNotificationContext,
 ): boolean {
   const notifiable =
-    (event.type === "thread.message.created" && event.payload.role === "bot") ||
+    (event.type === "thread.message.created" &&
+      event.payload.role === "bot" &&
+      !messageAsksAQuestion(event.payload.blocks)) ||
     event.type === "run.failed" ||
     event.type === "run.cancelled";
   return (
@@ -100,6 +102,18 @@ export function shouldNotifyBrowser(
     (!context.pageVisible || !context.windowFocused) &&
     context.permission === "granted" &&
     !context.notifiedEventIds.has(event.id)
+  );
+}
+
+/** The question card is the question. A second notification of the same ask is not needed. */
+function messageAsksAQuestion(blocks: unknown): boolean {
+  if (!Array.isArray(blocks)) return false;
+  return blocks.some(
+    (block) =>
+      !!block &&
+      typeof block === "object" &&
+      "kind" in block &&
+      (block.kind === "ask" || block.kind === "choice"),
   );
 }
 

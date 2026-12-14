@@ -209,6 +209,8 @@ afterEach(async () => {
 it("loads channels and categories, and saves preference updates", async () => {
   await renderScreen();
   expect(container.textContent).toContain("Channels");
+  expect(container.textContent).toContain("Push notifications");
+  expect(container.textContent).not.toContain("In-app notifications");
   expect(container.textContent).toContain("Notify me about");
   expect(container.textContent).toContain("Bot updates");
 

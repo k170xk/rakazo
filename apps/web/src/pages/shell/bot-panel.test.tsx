@@ -228,10 +228,8 @@ async function clickSave() {
   const button = [...container.querySelectorAll("button")].find(
     (node) => node.textContent === "Save",
   );
-  await act(async () => {
-    if (button) button.click();
-    else container.querySelector<HTMLButtonElement>('button[id$="-notify-finish"]')!.click();
-  });
+  if (!button) throw new Error("Missing Save button");
+  await act(async () => button.click());
 }
 
 beforeEach(() => {
@@ -697,26 +695,20 @@ it.each([{ isComposing: true }, { keyCode: 229 }])(
   },
 );
 
-it.each(["color", "notifyOnFinish"])(
-  "restores the last accepted %s after an automatic save fails",
-  async (field) => {
-    await render();
-    const control = () =>
-      container.querySelector<HTMLButtonElement>(
-        field === "color" ? '[aria-label="Avatar color"]' : 'button[id$="-notify-finish"]',
-      )!;
-    const value = () => control().getAttribute(field === "color" ? "data-color" : "aria-checked");
-    await act(async () => control().click());
-    expect(value()).toBe(field === "color" ? "blue" : "false");
-    onSave.mockRejectedValueOnce(new Error("offline"));
-    await act(async () => control().click());
-    expect(value()).toBe(field === "color" ? "blue" : "false");
-    expect(container.textContent).toContain("offline");
-    expect(
-      [...container.querySelectorAll("button")].some((node) => node.textContent === "Save"),
-    ).toBe(false);
-  },
-);
+it("restores the last accepted color after an automatic save fails", async () => {
+  await render();
+  const control = () =>
+    container.querySelector<HTMLButtonElement>('[aria-label="Avatar color"]')!;
+  await act(async () => control().click());
+  expect(control().getAttribute("data-color")).toBe("blue");
+  onSave.mockRejectedValueOnce(new Error("offline"));
+  await act(async () => control().click());
+  expect(control().getAttribute("data-color")).toBe("blue");
+  expect(container.textContent).toContain("offline");
+  expect(
+    [...container.querySelectorAll("button")].some((node) => node.textContent === "Save"),
+  ).toBe(false);
+});
 
 it("saves a color change back to the initial value after a successful automatic save", async () => {
   await render();

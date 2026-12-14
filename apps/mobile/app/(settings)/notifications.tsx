@@ -219,12 +219,6 @@ export default function NotificationsSettings() {
       ) : null}
 
       <SettingsGroup label={t("Channels")}>
-        <SettingsSwitch
-          label={t("In-app notifications")}
-          value={current.inApp}
-          disabled={busyKey !== null || loading}
-          onChange={(inApp) => void savePrefs({ inApp }, "inApp")}
-        />
         {pushDenied ? (
           <SettingsRow
             title={t("Push notifications")}

@@ -1,8 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import {
-  deliverNotificationIntents,
-  notificationRetryAt,
-} from "./notification-delivery.js";
+import { deliverNotificationIntents, notificationRetryAt } from "./notification-delivery.js";
 
 vi.mock("./notification-identity.js", () => ({
   notificationIdentity: async () => ({ botId: "bot-1", name: "Scout" }),
@@ -48,6 +45,8 @@ function deliveryDeps({
   claimed = [intent],
   preferences = prefs(),
   notifyOnFinish = true,
+  runStatus = "waiting_input" as string | null,
+  messageBlocks = [{ kind: "ask", text: "Which city?", status: "pending" }] as unknown,
   send = vi.fn(async () => undefined),
   publish = vi.fn(async () => undefined),
   enqueue = vi.fn(async () => undefined),
@@ -64,6 +63,12 @@ function deliveryDeps({
         avatarSet: "",
         notifyOnFinish,
       }),
+    },
+    run: {
+      findFirst: async () => (runStatus === null ? null : { status: runStatus }),
+    },
+    message: {
+      findFirst: async () => ({ blocks: messageBlocks }),
     },
   };
   const deps = {
@@ -172,6 +177,69 @@ describe("deliverNotificationIntents", () => {
     expect(markNotificationIntentSent).toHaveBeenCalledWith(
       deps.prisma,
       expect.objectContaining({ id: "intent-1", deliveryId: "intent-1" }),
+    );
+  });
+
+  it("delivers a question notification while that question is still waiting", async () => {
+    const help = {
+      ...intent,
+      kind: "help",
+      category: "action_needed",
+      sourceEventKey: "help:run-1:message-1",
+      messageId: "message-1",
+      title: "Scout has a question",
+      body: "Question waiting",
+    };
+    const { deps, send } = deliveryDeps();
+    vi.mocked(claimPendingNotificationIntents).mockResolvedValueOnce([help] as never);
+    vi.mocked(getOrCreateNotificationPreferences).mockResolvedValueOnce(prefs() as never);
+    await deliverNotificationIntents(deps, { workerId: "worker-1" });
+    expect(send).toHaveBeenCalledOnce();
+    expect(markNotificationIntentSkipped).not.toHaveBeenCalled();
+  });
+
+  it("skips a question notification once the question has been answered", async () => {
+    const help = {
+      ...intent,
+      kind: "help",
+      category: "action_needed",
+      sourceEventKey: "help:run-1:message-1",
+      messageId: "message-1",
+      title: "Scout has a question",
+      body: "Question waiting",
+    };
+    const { deps, send, publish } = deliveryDeps({ runStatus: "queued" });
+    vi.mocked(claimPendingNotificationIntents).mockResolvedValueOnce([help] as never);
+    vi.mocked(getOrCreateNotificationPreferences).mockResolvedValueOnce(prefs() as never);
+    await deliverNotificationIntents(deps, { workerId: "worker-1" });
+    expect(send).not.toHaveBeenCalled();
+    expect(publish).not.toHaveBeenCalled();
+    expect(markNotificationIntentSkipped).toHaveBeenCalledWith(
+      deps.prisma,
+      expect.objectContaining({ id: "intent-1", reason: "question_answered" }),
+    );
+  });
+
+  it("skips a question notification when that ask is already answered", async () => {
+    const help = {
+      ...intent,
+      kind: "help",
+      category: "action_needed",
+      sourceEventKey: "help:run-1:message-1",
+      messageId: "message-1",
+      title: "Scout has a question",
+      body: "Question waiting",
+    };
+    const { deps, send } = deliveryDeps({
+      messageBlocks: [{ kind: "ask", text: "Which city?", status: "answered", answer: "Paris" }],
+    });
+    vi.mocked(claimPendingNotificationIntents).mockResolvedValueOnce([help] as never);
+    vi.mocked(getOrCreateNotificationPreferences).mockResolvedValueOnce(prefs() as never);
+    await deliverNotificationIntents(deps, { workerId: "worker-1" });
+    expect(send).not.toHaveBeenCalled();
+    expect(markNotificationIntentSkipped).toHaveBeenCalledWith(
+      deps.prisma,
+      expect.objectContaining({ reason: "question_answered" }),
     );
   });
 

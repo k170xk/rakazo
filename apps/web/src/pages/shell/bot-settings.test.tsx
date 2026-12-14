@@ -213,16 +213,15 @@ describe("BotSettings disabled tools", () => {
     const onSave = vi.fn<(patch: SavePatch) => Promise<void>>(async () => undefined);
     await renderSettings(onSave);
 
-    const save = [...container.querySelectorAll("button")].find(
-      (button) => button.getAttribute("role") === "switch" && button.id.endsWith("-notify-finish"),
-    );
-    if (!save) throw new Error("Missing save button");
+    const save = container.querySelector<HTMLButtonElement>('[id$="-daily-check-ins"]');
+    if (!save) throw new Error("Missing daily check-ins switch");
     await act(async () => {
       save.click();
     });
     await flush();
 
     expect(onSave).toHaveBeenCalledTimes(1);
+    expect(onSave.mock.calls[0]?.[0]).toEqual({ dailyCheckIns: false });
     expect(onSave.mock.calls[0]?.[0]).not.toHaveProperty("disabledBuiltinTools");
   });
 
@@ -460,8 +459,9 @@ it("omits projected identity values on unrelated saves but commits explicit inli
   const onSave = vi.fn<(patch: SavePatch) => Promise<void>>(async () => undefined);
   await renderSettings(onSave, { ...bot, name: "Бот" });
   await act(async () =>
-    container.querySelector<HTMLButtonElement>('[id$="-notify-finish"]')!.click(),
+    container.querySelector<HTMLButtonElement>('[id$="-daily-check-ins"]')!.click(),
   );
+  expect(onSave.mock.calls[0]?.[0]).toEqual({ dailyCheckIns: false });
   expect(onSave.mock.calls[0]?.[0]).not.toHaveProperty("name");
   await act(async () =>
     container.querySelector<HTMLButtonElement>('[aria-label="Edit name"]')!.click(),
@@ -474,15 +474,12 @@ it("omits projected identity values on unrelated saves but commits explicit inli
   expect(onSave.mock.calls[1]?.[0]).toMatchObject({ name: "SupportBot2026" });
 });
 
-it("uses section headings without repeating notification or model row labels", async () => {
+it("keeps the model label screen-reader only and omits the phone notification switch", async () => {
   await renderSettings(vi.fn(async () => undefined));
-  const heading = [...container.querySelectorAll("h3")].find(
-    (node) => node.textContent === "Notifications",
-  );
-  expect(heading).toBeDefined();
-  expect(heading?.dataset.variant).toBe("label");
-  const notification = container.querySelector('label[id$="-notify-finish-label"]');
-  expect(notification?.textContent?.trim()).toBe("When it finishes or needs input");
+  expect(
+    [...container.querySelectorAll("h3")].some((node) => node.textContent === "Notifications"),
+  ).toBe(false);
+  expect(container.querySelector('label[id$="-notify-finish-label"]')).toBeNull();
   const model = container.querySelector('label[for$="-model"]');
   expect(model?.className).toBe("sr-only");
 });
