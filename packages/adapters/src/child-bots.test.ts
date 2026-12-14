@@ -245,7 +245,7 @@ describe("spawned agent creation", () => {
 
     const prompt = taskCreate.mock.calls[0]?.[0].data.prompt as string;
     expect(prompt).toContain("Max set you up for Keith");
-    expect(prompt).toContain("which inbox, how often to check and what to look out for");
+    expect(prompt).toContain("connect_app for Outlook");
     expect(prompt).toContain("ask_user");
     expect(runCreate).toHaveBeenCalledWith(
       expect.objectContaining({

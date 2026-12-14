@@ -1953,8 +1953,8 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
         const searchResultUrls = new Set<string>();
         const initiallyTainted =
           !ownerStartedRun || Boolean(turnCheckpoint) || Boolean(checkpointLoadError);
-        // The creation intro only asks what the bot is for (see selectBuiltinToolsForRun),
-        // so it gets no connector tools either.
+        // The creation intro asks what the bot is for and may show a connect card
+        // (see selectBuiltinToolsForRun). It gets no connector tools until the app is connected.
         const tools =
           run.trigger === "created"
             ? strategicBuiltins

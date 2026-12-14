@@ -65,6 +65,8 @@ describe("pa-bot", () => {
     expect(text).toContain("Leave the spawn name empty");
     expect(text).toContain("Creating an agent never ends the setup");
     expect(text).toContain("Weekday mornings at 8:30");
+    expect(text).toContain("connect_app for Outlook");
+    expect(text).toContain("Spawn only after one is connected");
     expect(text).toContain("What should it make most often?");
     expect(text).toContain("Never offer a generic construction roundup");
     expect(text).toContain("Do not rename yourself");
@@ -85,6 +87,8 @@ describe("pa-bot", () => {
     expect(text).toContain("source_kind email");
     expect(text).toContain("schedule_create");
     expect(text).toContain("Never send");
+    expect(text).toContain("connect_app for Outlook");
+    expect(text).toContain("first turn");
   });
 
   it("writes a read-only QA agent that digests the person's tracker projects", () => {
@@ -128,6 +132,8 @@ describe("pa-bot", () => {
     expect(prompt).toContain("Creating an agent never ends the setup");
     expect(prompt).toContain("No, I'll set up my own team and agents");
     expect(prompt).toContain("Weekday mornings at 8:30");
+    expect(prompt).toContain("connect_app for Outlook");
+    expect(prompt).toContain("Spawn only after one is connected");
     expect(prompt).toContain("Never offer a generic construction roundup");
     expect(prompt).toContain("Milo");
     expect(prompt).not.toContain("what they want you for");

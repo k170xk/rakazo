@@ -5879,8 +5879,10 @@ describe("agent intro run", () => {
       botIntroPrompt({ userName: "Ada", spaceName: null, disabledBuiltinTools });
     expect(prompt([])).toContain("ask_user");
     expect(prompt([])).toContain("update_bot");
-    expect(prompt(["ask_user", "update_bot"])).not.toContain("ask_user");
-    expect(prompt(["ask_user", "update_bot"])).not.toContain("update_bot");
+    expect(prompt([])).toContain("connect_app for Outlook");
+    expect(prompt(["ask_user", "update_bot", "connect_app"])).not.toContain("ask_user");
+    expect(prompt(["ask_user", "update_bot", "connect_app"])).not.toContain("update_bot");
+    expect(prompt(["ask_user", "update_bot", "connect_app"])).not.toContain("connect_app");
   });
 
   it("uses the Main PA interview for the onboarding first agent", async () => {

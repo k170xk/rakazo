@@ -2033,9 +2033,10 @@ describe("createRunExecutor", () => {
       })
         .map((tool) => tool.name)
         .sort();
-    expect(names("created")).toEqual(["ask_user", "update_bot"]);
-    expect(names("created", ["ask_user"])).toEqual(["update_bot"]);
-    expect(names("created", ["ask_user", "update_bot"])).toEqual([]);
+    expect(names("created")).toEqual(["ask_user", "connect_app", "update_bot"]);
+    expect(names("created", ["ask_user"])).toEqual(["connect_app", "update_bot"]);
+    expect(names("created", ["ask_user", "update_bot"])).toEqual(["connect_app"]);
+    expect(names("created", ["ask_user", "update_bot", "connect_app"])).toEqual([]);
     // Answering the intro resumes it as the user's turn (see commitAnswerRunInput).
     expect(names("user")).toEqual(
       expect.arrayContaining(["ask_user", "update_bot", "shell", "schedule_create", "spawn_bot"]),

@@ -236,7 +236,13 @@ function botSecretMetadataDto(
   };
 }
 
-/** The creation intro's hidden prompt. It names only the tools this bot still has. */
+/**
+ * The creation intro's hidden prompt. It names only the tools this bot still has.
+ * Creating a bot asks for a name and a look, so one hidden-prompt turn greets the user and
+ * asks what the bot is for. The executor limits the "created" trigger to that question, the
+ * bot's own profile, and a connect card when the job already needs an app, and answering
+ * resumes the run as the user's turn.
+ */
 export function botIntroPrompt(input: {
   userName: string;
   spaceName: string | null;
@@ -253,11 +259,6 @@ export function botIntroPrompt(input: {
   return botWelcomePrompt(input);
 }
 
-/**
- * Creating a bot asks only for a name and a look, so one hidden-prompt turn greets the user and
- * asks what the bot is for. The executor limits the "created" trigger to that question and the
- * bot's own profile, and answering resumes the run as the user's turn.
- */
 /**
  * Verified email for outbound Evolve requests, returning null for isolated non-staff accounts
  * (e.g. App Review demo accounts) so they can never query Evolve or staff directories.

@@ -138,10 +138,11 @@ export const FLEET_WRITE_TOOL_NAMES_SET: ReadonlySet<string> = new Set(FLEET_WRI
 /**
  * The creation intro asks what the bot is for and records the answer on its own profile.
  * It must not act (shell, computer, scheduling, spawning another bot, ...) before the user
- * has said what it is for. Answering its question resumes it as the user's turn, with
- * every tool (see commitAnswerRunInput).
+ * has said what it is for. It can show a connect card when the job already depends on an
+ * app that is not connected, so that gap is resolved in setup rather than on a later ask.
+ * Answering its question resumes it as the user's turn, with every tool (see commitAnswerRunInput).
  */
-const CREATED_RUN_TOOL_NAMES = new Set(["ask_user", "update_bot"]);
+const CREATED_RUN_TOOL_NAMES = new Set(["ask_user", "update_bot", "connect_app"]);
 
 export function selectBuiltinToolsForRun(options: {
   ticketBoardEnabled?: boolean;
