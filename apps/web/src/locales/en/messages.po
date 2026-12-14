@@ -1685,6 +1685,10 @@ msgstr "Adds records"
 msgid "Adds to the formula in {activeRef}"
 msgstr "Adds to the formula in {activeRef}"
 
+#: src/pages/Auth.tsx
+msgid "Admin sign in"
+msgstr "Admin sign in"
+
 #: src/pages/AdminCompanyPage.tsx
 msgid "Admins come from the server's RAKAZO_ADMIN_EMAILS setting."
 msgstr "Admins come from the server's RAKAZO_ADMIN_EMAILS setting."
@@ -2375,6 +2379,7 @@ msgstr "Apps you ask an agent to build appear here, and stay if that agent is re
 msgid "Apps, Connectors and Routines that extend what agents can do"
 msgstr "Apps, Connectors and Routines that extend what agents can do"
 
+#: src/components/todos/todo-board.tsx
 #: src/pages/BotContextMenu.tsx
 msgid "Archive"
 msgstr "Archive"
@@ -2515,6 +2520,14 @@ msgstr "Assistant's model"
 #: src/pages/AdminCompanyPage.tsx
 msgid "Assistants can hand coding work to Cursor cloud agents on the company's Cursor key, up to the monthly run cap."
 msgstr "Assistants can hand coding work to Cursor cloud agents on the company's Cursor key, up to the monthly run cap."
+
+#: src/pages/PluginsOverlay.tsx
+msgid "Assistants can read your calendar, compare free/busy availability with colleagues without ever exposing what anyone else is attending, and — with your approval — create, edit, delete, or respond to meetings. Only your own one-to-one chats with your own assistants can use it."
+msgstr "Assistants can read your calendar, compare free/busy availability with colleagues without ever exposing what anyone else is attending, and — with your approval — create, edit, delete, or respond to meetings. Only your own one-to-one chats with your own assistants can use it."
+
+#: src/pages/PluginsOverlay.tsx
+msgid "Assistants can read your Microsoft To Do lists and tasks, and — with your approval — add, edit, complete, or delete tasks. Only your own one-to-one chats with your own assistants can use it."
+msgstr "Assistants can read your Microsoft To Do lists and tasks, and — with your approval — add, edit, complete, or delete tasks. Only your own one-to-one chats with your own assistants can use it."
 
 #: src/pages/AdminCompanyPage.tsx
 msgid "Assistants, in chat and in routines, look through a person's Inbox and propose a folder for each email, using Evolve job numbers and the person's own folders. Nothing moves until the person presses File on the card; assistants only ever read mail. Set confidence, new project folders and Sent Items under Email filing below."
@@ -4561,6 +4574,10 @@ msgstr "Could not approve plugin"
 msgid "Could not approve this server"
 msgstr "Could not approve this server"
 
+#: src/components/todos/todo-board.tsx
+msgid "Could not archive it."
+msgstr "Could not archive it."
+
 #: src/pages/shell/message-cards.tsx
 msgid "Could not authorize this app"
 msgstr "Could not authorize this app"
@@ -4734,10 +4751,6 @@ msgstr "Could not delete file"
 #: src/pages/shell/dialogs.tsx
 msgid "Could not delete group"
 msgstr "Could not delete group"
-
-#: src/components/todos/todo-board.tsx
-msgid "Could not delete it."
-msgstr "Could not delete it."
 
 #: src/pages/McpServersOverlay.tsx
 msgid "Could not delete MCP server"
@@ -6116,7 +6129,6 @@ msgstr "delayed"
 #: src/components/pages/PagesList.tsx
 #: src/components/PasskeySettings.tsx
 #: src/components/StorageDialog.tsx
-#: src/components/todos/todo-board.tsx
 #: src/pages/AdminAccess.tsx
 #: src/pages/AdminCompanySkills.tsx
 #: src/pages/AdminDefaultAgents.tsx
@@ -12064,10 +12076,6 @@ msgstr "Optionally link this plan to an Evolve project datasheet."
 msgid "Or paste an API key"
 msgstr "Or paste an API key"
 
-#: src/pages/Auth.tsx
-msgid "or sign in with email"
-msgstr "or sign in with email"
-
 #: src/components/office/slides/SlidesRibbon.tsx
 msgid "Order"
 msgstr "Order"
@@ -13050,6 +13058,10 @@ msgstr "Read-only, and only the folders you choose. Only your own one-to-one cha
 #: src/pages/PluginsOverlay.tsx
 msgid "Read-only: assistants can list folders, search, read emails and open attachments, but never send, move or delete mail. Only your own one-to-one chats with your own assistants can use it, never group chats, Slack or Teams conversations or messages from other assistants."
 msgstr "Read-only: assistants can list folders, search, read emails and open attachments, but never send, move or delete mail. Only your own one-to-one chats with your own assistants can use it, never group chats, Slack or Teams conversations or messages from other assistants."
+
+#: src/pages/PluginsOverlay.tsx
+msgid "Read-only: assistants can read your Teams chats, channel posts, replies, and meeting transcripts, but never send, edit, or delete messages. Only your own one-to-one chats with your own assistants can use it."
+msgstr "Read-only: assistants can read your Teams chats, channel posts, replies, and meeting transcripts, but never send, edit, or delete messages. Only your own one-to-one chats with your own assistants can use it."
 
 #: src/components/integrations/ocsc-tools-section.tsx
 msgid "Reads a workbook first, then edits cells, rows and sheets without breaking formulas"

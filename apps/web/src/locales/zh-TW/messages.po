@@ -1681,6 +1681,10 @@ msgstr ""
 msgid "Adds to the formula in {activeRef}"
 msgstr "新增至 {activeRef} 的公式"
 
+#: src/pages/Auth.tsx
+msgid "Admin sign in"
+msgstr ""
+
 #: src/pages/AdminCompanyPage.tsx
 msgid "Admins come from the server's RAKAZO_ADMIN_EMAILS setting."
 msgstr ""
@@ -2371,6 +2375,7 @@ msgstr ""
 msgid "Apps, Connectors and Routines that extend what agents can do"
 msgstr ""
 
+#: src/components/todos/todo-board.tsx
 #: src/pages/BotContextMenu.tsx
 msgid "Archive"
 msgstr "封存"
@@ -2510,6 +2515,14 @@ msgstr ""
 
 #: src/pages/AdminCompanyPage.tsx
 msgid "Assistants can hand coding work to Cursor cloud agents on the company's Cursor key, up to the monthly run cap."
+msgstr ""
+
+#: src/pages/PluginsOverlay.tsx
+msgid "Assistants can read your calendar, compare free/busy availability with colleagues without ever exposing what anyone else is attending, and — with your approval — create, edit, delete, or respond to meetings. Only your own one-to-one chats with your own assistants can use it."
+msgstr ""
+
+#: src/pages/PluginsOverlay.tsx
+msgid "Assistants can read your Microsoft To Do lists and tasks, and — with your approval — add, edit, complete, or delete tasks. Only your own one-to-one chats with your own assistants can use it."
 msgstr ""
 
 #: src/pages/AdminCompanyPage.tsx
@@ -4557,6 +4570,10 @@ msgstr ""
 msgid "Could not approve this server"
 msgstr "無法核准此伺服器"
 
+#: src/components/todos/todo-board.tsx
+msgid "Could not archive it."
+msgstr ""
+
 #: src/pages/shell/message-cards.tsx
 msgid "Could not authorize this app"
 msgstr "無法授權此應用程式"
@@ -4730,10 +4747,6 @@ msgstr ""
 #: src/pages/shell/dialogs.tsx
 msgid "Could not delete group"
 msgstr "無法刪除群組"
-
-#: src/components/todos/todo-board.tsx
-msgid "Could not delete it."
-msgstr ""
 
 #: src/pages/McpServersOverlay.tsx
 msgid "Could not delete MCP server"
@@ -6108,7 +6121,6 @@ msgstr ""
 #: src/components/pages/PagesList.tsx
 #: src/components/PasskeySettings.tsx
 #: src/components/StorageDialog.tsx
-#: src/components/todos/todo-board.tsx
 #: src/pages/AdminAccess.tsx
 #: src/pages/AdminCompanySkills.tsx
 #: src/pages/AdminDefaultAgents.tsx
@@ -12047,10 +12059,6 @@ msgstr ""
 msgid "Or paste an API key"
 msgstr "或貼上 API 金鑰"
 
-#: src/pages/Auth.tsx
-msgid "or sign in with email"
-msgstr "或使用電子郵件登入"
-
 #: src/components/office/slides/SlidesRibbon.tsx
 msgid "Order"
 msgstr "順序"
@@ -13033,6 +13041,10 @@ msgstr "Read-only, and only the folders you choose. Only your own one-to-one cha
 #: src/pages/PluginsOverlay.tsx
 msgid "Read-only: assistants can list folders, search, read emails and open attachments, but never send, move or delete mail. Only your own one-to-one chats with your own assistants can use it, never group chats, Slack or Teams conversations or messages from other assistants."
 msgstr "Read-only: assistants can list folders, search, read emails and open attachments, but never send, move or delete mail. Only your own one-to-one chats with your own assistants can use it, never group chats, Slack or Teams conversations or messages from other assistants."
+
+#: src/pages/PluginsOverlay.tsx
+msgid "Read-only: assistants can read your Teams chats, channel posts, replies, and meeting transcripts, but never send, edit, or delete messages. Only your own one-to-one chats with your own assistants can use it."
+msgstr ""
 
 #: src/components/integrations/ocsc-tools-section.tsx
 msgid "Reads a workbook first, then edits cells, rows and sheets without breaking formulas"
