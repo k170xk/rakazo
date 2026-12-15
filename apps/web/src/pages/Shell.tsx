@@ -1907,6 +1907,7 @@ function SpaceShell() {
           canManageSkills={
             bootstrapMe?.isAdmin === true || bootstrapMe?.features?.staffSkills === true
           }
+          outlookFilingEnabled={bootstrapMe?.features?.outlookFiling === true}
           tourAvailability={tourAvailability}
           onConnectedAppsChange={setFooterLogos}
         />

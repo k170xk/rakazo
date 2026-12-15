@@ -366,6 +366,13 @@ export function emailFilingRoutes(ctx: RouterContext) {
               error: "This email is still unread, so it was left where it is.",
             };
           }
+          if (now.isFlagged) {
+            return {
+              ...item,
+              status: "proposed",
+              error: "This email is flagged for action, so it was left where it is.",
+            };
+          }
           const target = item.target;
           if (!target) return { ...item, status: "proposed", error: "Choose a folder first." };
           const destination =
@@ -713,6 +720,7 @@ export function emailFilingRoutes(ctx: RouterContext) {
             if (input.enabled !== undefined) settings.enabled = input.enabled;
             if (input.confidence !== undefined) settings.confidence = input.confidence;
             settings.confidence = Math.max(settings.confidence, policy.minConfidence);
+            if (input.minAgeHours !== undefined) settings.minAgeHours = input.minAgeHours;
             if (input.includeSentItems !== undefined) {
               settings.includeSentItems = input.includeSentItems;
             }

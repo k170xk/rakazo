@@ -194,6 +194,118 @@ describe("Outlook filing tools", () => {
     });
   });
 
+  it("always excludes flagged emails and emails newer than minAgeHours, while allowing completed flags", async () => {
+    allow();
+    const now = Date.now();
+    const oldEnough = new Date(now - 24 * 3_600_000).toISOString();
+    const tooNew = new Date(now - 2 * 3_600_000).toISOString();
+    const messages = [
+      {
+        id: "ready-1",
+        subject: "Unflagged old mail",
+        isRead: true,
+        receivedDateTime: oldEnough,
+        flag: { flagStatus: "notFlagged" },
+        parentFolderId: "inbox-id",
+        from: { emailAddress: { address: "ada@example.com" } },
+      },
+      {
+        id: "done-flag-1",
+        subject: "Completed flag old mail",
+        isRead: true,
+        receivedDateTime: oldEnough,
+        flag: { flagStatus: "complete" },
+        parentFolderId: "inbox-id",
+        from: { emailAddress: { address: "ada@example.com" } },
+      },
+      {
+        id: "flagged-1",
+        subject: "Needs action",
+        isRead: true,
+        receivedDateTime: oldEnough,
+        flag: { flagStatus: "flagged" },
+        parentFolderId: "inbox-id",
+        from: { emailAddress: { address: "ada@example.com" } },
+      },
+      {
+        id: "recent-1",
+        subject: "Just arrived",
+        isRead: true,
+        receivedDateTime: tooNew,
+        flag: { flagStatus: "notFlagged" },
+        parentFolderId: "inbox-id",
+        from: { emailAddress: { address: "ada@example.com" } },
+      },
+    ];
+    const byId = new Map(messages.map((message) => [message.id, message]));
+    const graph = {
+      json: async (path: string) => {
+        if (path.startsWith("/me/mailFolders?")) return { value: [] };
+        if (path.includes("/me/mailFolders/") && path.includes("?$select=id")) {
+          const name = path.split("/")[3]?.split("?")[0];
+          return { id: name === "inbox" ? "inbox-id" : `${name}-id` };
+        }
+        if (path.includes("/mailFolders/inbox/messages")) return { value: messages };
+        if (path.startsWith("/me/messages/")) {
+          const id = decodeURIComponent(path.split("/")[3]?.split("?")[0] ?? "");
+          return byId.get(id) ?? null;
+        }
+        return { value: [] };
+      },
+    };
+    const ctx = {
+      deps: {
+        prisma: {
+          user: { findUnique: async () => null },
+          deploymentSettings: { findUnique: async () => null },
+          emailFilingProfile: { findFirst: async () => null },
+          emailFilingBatch: {
+            findMany: async () => [],
+            create: async () => {
+              throw new Error("must not create batch for flagged/recent mail");
+            },
+          },
+        },
+        connectors: { managed: () => ({ outlookReader: async () => graph }) },
+      },
+      run: { id: "r1", spaceId: "s1", userId: "u1", trigger: "routine" },
+      bot: { id: "b1", userId: "u1" },
+      thread: { id: "t1", userId: "u1", botId: "b1", groupId: null, externalConversationId: null },
+      tools: { offered: [{ name: FILING_CANDIDATES_TOOL }, { name: PROPOSE_FILING_TOOL }] },
+      state: {},
+      context: { connectedConnections: [{ connectorId: "microsoft", externalId: "outlook" }] },
+    } as never;
+
+    const listed = (await emailFilingTools[FILING_CANDIDATES_TOOL]!(ctx, {
+      name: FILING_CANDIDATES_TOOL,
+      args: {},
+      finish: (result: unknown) => result,
+    } as never)) as { min_age_hours: number; candidates: Array<{ message_id: string }> };
+    expect(listed.min_age_hours).toBe(12);
+    expect(listed.candidates.map((candidate) => candidate.message_id)).toEqual([
+      "ready-1",
+      "done-flag-1",
+    ]);
+
+    const proposed = await emailFilingTools[PROPOSE_FILING_TOOL]!(ctx, {
+      name: PROPOSE_FILING_TOOL,
+      args: {
+        items: [
+          { message_id: "flagged-1", confidence: 95, reason: "Flagged" },
+          { message_id: "recent-1", confidence: 95, reason: "Too new" },
+        ],
+      },
+      finish: (result: unknown) => result,
+    } as never);
+    expect(proposed).toMatchObject({
+      error: "None of these emails can be filed.",
+      dropped: [
+        { message_id: "flagged-1", why: "flagged for action" },
+        { message_id: "recent-1", why: "newer than 12 hours" },
+      ],
+    });
+  });
+
   it("remembers an instruction for the next filing", async () => {
     allow();
     let content: { memories?: unknown[]; rules?: unknown[] } | null = null;

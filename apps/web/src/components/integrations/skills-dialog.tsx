@@ -21,6 +21,7 @@ import { useSpaceQueries } from "../../lib/query";
 import { AgentSkills } from "../../pages/KnowledgeSection";
 import { EvolveToolsSection } from "./evolve-tools-section";
 import { OcscToolsSection } from "./ocsc-tools-section";
+import { OutlookFilingSection } from "./outlook-filing-section";
 import type { PluginSelection } from "./plugin-marketplace";
 import { PluginDetail, PluginLogo, pluginSelection, ROW_HOVER } from "./plugin-marketplace";
 
@@ -40,9 +41,11 @@ function skillCount(install: CapabilityInstall) {
 export function SkillsDialog({
   onClose,
   canManageSkills = false,
+  outlookFilingEnabled = false,
 }: {
   onClose: () => void;
   canManageSkills?: boolean;
+  outlookFilingEnabled?: boolean;
 }) {
   const { t } = useLingui();
   const queries = useSpaceQueries();
@@ -151,6 +154,7 @@ export function SkillsDialog({
     return (
       <div className="space-y-8">
         <EvolveToolsSection />
+        {outlookFilingEnabled ? <OutlookFilingSection /> : null}
         <OcscToolsSection available={skillNames} />
         {canManageSkills ? (
           <section data-testid="your-skills">

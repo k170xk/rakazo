@@ -79,6 +79,7 @@ export interface OutlookMessageState {
   parentFolderId: string | null;
   webLink: string | null;
   isRead: boolean;
+  isFlagged: boolean;
 }
 
 /** Where the email is now, or null once it is deleted or no longer in this mailbox. */
@@ -92,12 +93,14 @@ export async function readMessageState(
       parentFolderId?: string;
       webLink?: string;
       isRead?: boolean;
-    }>(`/me/messages/${segment(messageId)}?$select=id,parentFolderId,webLink,isRead`);
+      flag?: { flagStatus?: string };
+    }>(`/me/messages/${segment(messageId)}?$select=id,parentFolderId,webLink,isRead,flag`);
     return {
       id: message.id,
       parentFolderId: message.parentFolderId ?? null,
       webLink: message.webLink ?? null,
       isRead: message.isRead === true,
+      isFlagged: message.flag?.flagStatus === "flagged",
     };
   } catch (error) {
     if (error instanceof OutlookFilingError && error.status === 404) return null;
@@ -120,6 +123,7 @@ export async function moveOutlookMessage(
     parentFolderId: moved.parentFolderId ?? destinationId,
     webLink: moved.webLink ?? null,
     isRead: true,
+    isFlagged: false,
   };
 }
 

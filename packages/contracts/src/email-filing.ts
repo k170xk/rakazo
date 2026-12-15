@@ -74,6 +74,8 @@ export const EmailFilingSettingsSchema = z.object({
   enabled: z.boolean(),
   /** Their bar for Ready; never below the company minimum. */
   confidence: z.number().int().min(50).max(100),
+  /** Only suggest emails at least this many hours old (0 = no wait). */
+  minAgeHours: z.number().int().min(0).max(720),
   /** The folder new project folders go in; null means Inbox › the company default. */
   parentFolderId: OutlookId.nullable(),
   parentFolderPath: z.string().max(400).nullable(),
@@ -87,6 +89,7 @@ export type EmailFilingSettings = z.infer<typeof EmailFilingSettingsSchema>;
 export const DEFAULT_EMAIL_FILING_SETTINGS: EmailFilingSettings = {
   enabled: true,
   confidence: 90,
+  minAgeHours: 12,
   parentFolderId: null,
   parentFolderPath: null,
   includeSentItems: false,

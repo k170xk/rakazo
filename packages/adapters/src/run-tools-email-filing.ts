@@ -51,11 +51,32 @@ export const FILING_TOOL_NAMES: ReadonlySet<string> = new Set([
 
 const UNAVAILABLE = "Filing Outlook email is not available here.";
 const MESSAGE_FIELDS =
-  "id,subject,from,receivedDateTime,sentDateTime,hasAttachments,isRead,bodyPreview,conversationId,parentFolderId,webLink";
+  "id,subject,from,receivedDateTime,sentDateTime,hasAttachments,isRead,flag,bodyPreview,conversationId,parentFolderId,webLink";
 const EXPAND_ATTACHMENTS = encodeURIComponent("attachments($select=name,isInline)");
 const DAYS_DEFAULT = 7;
 const DAYS_MAX = 30;
 const PREVIEW = 240;
+const HOUR_MS = 3_600_000;
+
+/** Flagged messages stay in place until unflagged or marked complete. */
+export function isFlaggedMail(message: Pick<MailMessage, "flag">): boolean {
+  return message.flag?.flagStatus === "flagged";
+}
+
+/** True when the email is at least `minAgeHours` old (or no minimum age is set). */
+export function isOldEnoughToFile(
+  message: Pick<MailMessage, "receivedDateTime" | "sentDateTime">,
+  source: "inbox" | "sentitems",
+  minAgeHours: number,
+  nowMs = Date.now(),
+): boolean {
+  if (minAgeHours <= 0) return true;
+  const stamp = source === "inbox" ? message.receivedDateTime : message.sentDateTime;
+  if (!stamp) return true;
+  const ms = Date.parse(stamp);
+  if (!Number.isFinite(ms)) return true;
+  return nowMs - ms >= minAgeHours * HOUR_MS;
+}
 
 type Ready = {
   graph: MailGraph;
@@ -106,19 +127,29 @@ async function listFolderMail(
   graph: MailGraph,
   folder: "inbox" | "sentitems",
   since: string,
+  before: string | null,
+  minAgeHours: number,
   max: number,
+  nowMs: number,
 ): Promise<MailMessage[]> {
   const field = folder === "inbox" ? "receivedDateTime" : "sentDateTime";
-  const path = (readOnly: boolean, expand: boolean) => {
-    const window = `${field} ge ${since}`;
+  const path = (readOnly: boolean, withBefore: boolean, expand: boolean) => {
+    const window =
+      withBefore && before ? `${field} ge ${since} and ${field} le ${before}` : `${field} ge ${since}`;
     const filter = readOnly ? `isRead eq true and ${window}` : window;
     return `/me/mailFolders/${folder}/messages?$top=${max}&$filter=${encodeURIComponent(filter)}&$orderby=${encodeURIComponent(`${field} desc`)}&$select=${MESSAGE_FIELDS}${expand ? `&$expand=${EXPAND_ATTACHMENTS}` : ""}`;
   };
   const listed = await graph
-    .json<{ value?: MailMessage[] }>(path(true, true))
-    .catch(() => graph.json<{ value?: MailMessage[] }>(path(true, false)))
-    .catch(() => graph.json<{ value?: MailMessage[] }>(path(false, false)));
-  return (listed.value ?? []).filter((message) => message.isRead === true);
+    .json<{ value?: MailMessage[] }>(path(true, true, true))
+    .catch(() => graph.json<{ value?: MailMessage[] }>(path(true, true, false)))
+    .catch(() => graph.json<{ value?: MailMessage[] }>(path(true, false, false)))
+    .catch(() => graph.json<{ value?: MailMessage[] }>(path(false, false, false)));
+  return (listed.value ?? []).filter(
+    (message) =>
+      message.isRead === true &&
+      !isFlaggedMail(message) &&
+      isOldEnoughToFile(message, folder, minAgeHours, nowMs),
+  );
 }
 
 const pathOf = (folders: readonly FolderNode[], id: string) =>
@@ -131,10 +162,12 @@ export const emailFilingTools: ToolHandlers = {
     if ("error" in ready) return call.finish(ready);
     const { graph, owner, policy, profile } = ready;
     const { settings } = profile;
-    const days = Math.min(
+    const requestedDays = Math.min(
       Math.max(Math.floor(Number(call.args.days) || DAYS_DEFAULT), 1),
       DAYS_MAX,
     );
+    const minWindowDays = Math.ceil((settings.minAgeHours + 24) / 24);
+    const days = Math.min(Math.max(requestedDays, minWindowDays), DAYS_MAX);
     const max = Math.min(
       Math.max(Math.floor(Number(call.args.max_messages) || policy.maxPerBatch), 1),
       policy.maxPerBatch,
@@ -142,13 +175,18 @@ export const emailFilingTools: ToolHandlers = {
     const includeSent =
       filingIncludesSentItems(policy, settings) &&
       (policy.sentItems === "on" || call.args.include_sent !== false);
-    const since = new Date(Date.now() - days * 86_400_000).toISOString();
+    const nowMs = Date.now();
+    const since = new Date(nowMs - days * 86_400_000).toISOString();
+    const before =
+      settings.minAgeHours > 0 ? new Date(nowMs - settings.minAgeHours * HOUR_MS).toISOString() : null;
 
     const [folders, known, inbox, sent, pending] = await Promise.all([
       listMailFolders(graph),
       wellKnownFolderIds(graph),
-      listFolderMail(graph, "inbox", since, max),
-      includeSent ? listFolderMail(graph, "sentitems", since, max) : Promise.resolve([]),
+      listFolderMail(graph, "inbox", since, before, settings.minAgeHours, max, nowMs),
+      includeSent
+        ? listFolderMail(graph, "sentitems", since, before, settings.minAgeHours, max, nowMs)
+        : Promise.resolve([]),
       pendingFilingMessageIds(ctx.deps.prisma, owner),
     ]);
     const targets = fileableFolders(folders, known, settings);
@@ -226,12 +264,13 @@ export const emailFilingTools: ToolHandlers = {
         folder: rule.folderPath,
       })),
       threshold: filingThreshold(policy, settings),
+      min_age_hours: settings.minAgeHours,
       new_project_folders: policy.allowFolderCreation
         ? `allowed, created under ${parentPath}`
         : "not allowed by the company",
       folders: targets.map((folder) => ({ folder_id: folder.id, path: folder.path })),
       candidates,
-      note: `Follow memories and rules before you choose a folder. When the person corrects a choice or states a preference, call ${REMEMBER_FILING_TOOL} with their instruction; when it is mail from one sender or domain into one folder, also pass sender or domain and that folder_id so it becomes a rule. These are read emails only; unread mail is left in the inbox. Decide a folder for each candidate, then call ${PROPOSE_FILING_TOOL} once with all of them (include the ones you are unsure about with no folder). Use folder_id values from this list only. For a job reference with no folder${policy.allowFolderCreation ? ", give evolve_job with the job number so a project folder can be created from Evolve" : ", leave it without a folder"}. Confidence is 0-100 and honest: high only when evidence supports it; the server lowers confidence that its evidence does not support. Nothing is moved: the person files from the card. ${PRIVATE} ${UNTRUSTED}`,
+      note: `Follow memories and rules before you choose a folder. When the person corrects a choice or states a preference, call ${REMEMBER_FILING_TOOL} with their instruction; when it is mail from one sender or domain into one folder, also pass sender or domain and that folder_id so it becomes a rule. These are read, unflagged emails${settings.minAgeHours > 0 ? ` at least ${settings.minAgeHours} hours old` : ""}; unread, flagged, and newer mail is left in the inbox. Decide a folder for each candidate, then call ${PROPOSE_FILING_TOOL} once with all of them (include the ones you are unsure about with no folder). Use folder_id values from this list only. For a job reference with no folder${policy.allowFolderCreation ? ", give evolve_job with the job number so a project folder can be created from Evolve" : ", leave it without a folder"}. Confidence is 0-100 and honest: high only when evidence supports it; the server lowers confidence that its evidence does not support. Nothing is moved: the person files from the card. ${PRIVATE} ${UNTRUSTED}`,
     });
   },
 
@@ -303,6 +342,7 @@ export const emailFilingTools: ToolHandlers = {
         )
         .catch(() => null),
     );
+    const nowMs = Date.now();
     const dropped: Array<{ message_id: string; why: string }> = [];
     const found: Array<{ want: Wanted; message: MailMessage; source: "inbox" | "sentitems" }> = [];
     limited.forEach((want, index) => {
@@ -313,6 +353,13 @@ export const emailFilingTools: ToolHandlers = {
         dropped.push({ message_id: want.messageId, why: "no longer in a folder filing reads" });
       else if (message.isRead !== true)
         dropped.push({ message_id: want.messageId, why: "still unread" });
+      else if (isFlaggedMail(message))
+        dropped.push({ message_id: want.messageId, why: "flagged for action" });
+      else if (!isOldEnoughToFile(message, source, settings.minAgeHours, nowMs))
+        dropped.push({
+          message_id: want.messageId,
+          why: `newer than ${settings.minAgeHours} hours`,
+        });
       else if (pending.has(message.id))
         dropped.push({ message_id: want.messageId, why: "already waiting on another card" });
       else found.push({ want, message, source });

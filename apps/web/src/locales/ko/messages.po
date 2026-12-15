@@ -2034,6 +2034,10 @@ msgstr ""
 msgid "Always open {site}"
 msgstr "{site} 항상 열기"
 
+#: src/components/integrations/outlook-filing-section.tsx
+msgid "Always skips unread and flagged emails until they are read and unflagged"
+msgstr ""
+
 #: src/pages/AdminStaffLimits.tsx
 #: src/pages/AdminStaffModels.tsx
 msgid "Always uses the company model"
@@ -2661,6 +2665,10 @@ msgstr ""
 #: src/components/vault/VaultItemEditor.tsx
 msgid "Available to shell commands as {commandVariable}"
 msgstr "셸 명령에서 {commandVariable}(으)로 사용 가능"
+
+#: src/components/integrations/outlook-filing-section.tsx
+msgid "Available to your assistants in 1-to-1 chats and Routines. Unread and flagged emails stay in your Inbox until they are read, unflagged, and older than your minimum age."
+msgstr ""
 
 #: src/pages/shell/avatar-studio-popover.tsx
 msgid "Avatar Studio"
@@ -5282,6 +5290,7 @@ msgid "Could not save your changes."
 msgstr ""
 
 #: src/components/EmailFilingSettings.tsx
+#: src/components/integrations/outlook-filing-section.tsx
 msgid "Could not save your filing settings"
 msgstr ""
 
@@ -5800,6 +5809,10 @@ msgstr ""
 
 #: src/components/integrations/ocsc-tools-section.tsx
 msgid "Creates a finished OCSC document from a short brief, on the company template"
+msgstr ""
+
+#: src/components/integrations/outlook-filing-section.tsx
+msgid "Creates missing Evolve project folders and moves mail only when you press File"
 msgstr ""
 
 #: src/pages/shell/chat-header.tsx
@@ -7072,6 +7085,10 @@ msgstr ""
 msgid "Enable notifications"
 msgstr ""
 
+#: src/components/integrations/outlook-filing-section.tsx
+msgid "Enable Outlook Email Filing"
+msgstr ""
+
 #: src/components/office/slides/Presenter.tsx
 msgid "End of slideshow. Click to exit."
 msgstr "슬라이드 쇼가 끝났습니다. 클릭하면 종료합니다."
@@ -7650,6 +7667,10 @@ msgstr "파일"
 #. placeholder {0}: chosen.length
 #: src/components/EmailFilingCard.tsx
 msgid "File {0} selected"
+msgstr ""
+
+#: src/components/integrations/outlook-filing-section.tsx
+msgid "File my read emails from the last week"
 msgstr ""
 
 #: src/components/apps/AppCodePanel.tsx
@@ -8468,6 +8489,7 @@ msgstr ""
 msgid "hour"
 msgstr "시간"
 
+#: src/components/EmailFilingSettings.tsx
 #: src/lib/cron.ts
 #: src/pages/ExternalConversationSettings.tsx
 msgid "hours"
@@ -9232,6 +9254,7 @@ msgid "Length, format, bullet points or prose"
 msgstr ""
 
 #: src/components/integrations/ocsc-tools-section.tsx
+#: src/components/integrations/outlook-filing-section.tsx
 msgid "Less"
 msgstr ""
 
@@ -11771,6 +11794,14 @@ msgstr ""
 msgid "Only enter a code {codeHost} sent you."
 msgstr ""
 
+#: src/components/EmailFilingSettings.tsx
+msgid "Only file emails older than"
+msgstr ""
+
+#: src/components/EmailFilingSettings.tsx
+msgid "Only file emails older than (hours)"
+msgstr ""
+
 #: src/components/apps/AppWorkspacesSection.tsx
 msgid "Only I start them"
 msgstr ""
@@ -12120,6 +12151,10 @@ msgstr "윤곽선"
 
 #: src/components/EmailDraftCard.tsx
 msgid "Outlook email"
+msgstr ""
+
+#: src/components/integrations/outlook-filing-section.tsx
+msgid "Outlook Email Filing"
 msgstr ""
 
 #: src/pages/RoutineEditor.tsx
@@ -12907,6 +12942,14 @@ msgstr ""
 msgid "Projects, deadlines, comments, Learning Centre clinics, site check-in and more — as your own Evolve access allows, with a card to approve every change."
 msgstr ""
 
+#: src/components/integrations/outlook-filing-section.tsx
+msgid "Proposes folders for read, unflagged mail — moves only on approval."
+msgstr ""
+
+#: src/components/integrations/outlook-filing-section.tsx
+msgid "Proposes folders for read, unflagged mail older than {minAgeHours} hours — moves only on approval."
+msgstr ""
+
 #: src/components/teach/TeachRecordingChrome.tsx
 msgid "Protected input"
 msgstr ""
@@ -13051,6 +13094,10 @@ msgstr ""
 
 #: src/components/integrations/ocsc-tools-section.tsx
 msgid "Reads PDFs you send it, so you can ask questions about them"
+msgstr ""
+
+#: src/components/integrations/outlook-filing-section.tsx
+msgid "Reads your Outlook folders and matches Evolve project datasheets by job number"
 msgstr ""
 
 #: src/components/EmailFilingCard.tsx
@@ -14737,6 +14784,7 @@ msgstr ""
 
 #: src/components/apps/AppStudio.tsx
 #: src/components/call/CallCard.tsx
+#: src/components/integrations/outlook-filing-section.tsx
 #: src/components/office/planner/PlannerToolbar.tsx
 #: src/components/SidebarFooter.tsx
 #: src/pages/MessagingSettingsPanel.tsx
@@ -17121,6 +17169,7 @@ msgstr "다시 시도"
 
 #: src/components/integrations/evolve-tools-section.tsx
 #: src/components/integrations/ocsc-tools-section.tsx
+#: src/components/integrations/outlook-filing-section.tsx
 msgid "Try asking"
 msgstr ""
 
@@ -17840,6 +17889,10 @@ msgstr ""
 msgid "Wait a moment and test again."
 msgstr "잠시 기다린 뒤 다시 테스트하세요."
 
+#: src/components/EmailFilingSettings.tsx
+msgid "Wait this many hours before suggesting an email for filing (0 to include recent mail). Unread and flagged emails are always skipped."
+msgstr ""
+
 #: src/pages/AdminInfrastructure.tsx
 #: src/pages/shell/space-switcher.tsx
 msgid "Waiting"
@@ -18326,6 +18379,10 @@ msgstr "Whiteboard 작업 중…"
 msgid "Working…"
 msgstr "처리 중…"
 
+#: src/components/integrations/outlook-filing-section.tsx
+msgid "Works in 1-to-1 chats and scheduled Routines, with one-click Undo"
+msgstr ""
+
 #: src/components/ModelCredits.tsx
 msgid "Works with your ChatGPT or Claude plan."
 msgstr "ChatGPT 또는 Claude 요금제로 사용할 수 있습니다."
@@ -18545,7 +18602,7 @@ msgid "Your assistant could not create that routine. You already have {active} s
 msgstr ""
 
 #: src/components/EmailFilingSettings.tsx
-msgid "Your assistants can look through your Inbox, in chat or in a routine, and suggest a folder for each email. Nothing moves until you press File on the card, and Undo puts an email back."
+msgid "Your assistants can look through your Inbox, in chat or in a routine, and suggest a folder for each email. Unread and flagged emails are always left untouched until they are read, unflagged, and older than your minimum age. Nothing moves until you press File on the card, and Undo puts an email back."
 msgstr ""
 
 #: src/pages/shell/bot-panel.tsx

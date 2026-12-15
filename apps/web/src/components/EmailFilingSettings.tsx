@@ -18,7 +18,7 @@ import { errorText } from "../lib/user-error";
 import { SettingsGroup, SettingsRow } from "./SettingsRows";
 
 /** Each person's own Outlook filing choices; filing always waits for their press of File. */
-export function EmailFilingSettings() {
+export function EmailFilingSettings({ hideMasterSwitch = false }: { hideMasterSwitch?: boolean } = {}) {
   const { t } = useLingui();
   const queries = useSpaceQueries();
   const queryClient = useQueryClient();
@@ -30,10 +30,14 @@ export function EmailFilingSettings() {
   });
   const [busy, setBusy] = useState(false);
   const [confidence, setConfidence] = useState("");
+  const [minAgeHours, setMinAgeHours] = useState("");
   const [sender, setSender] = useState("");
 
   useEffect(() => {
-    if (profile.data) setConfidence(String(profile.data.settings.confidence));
+    if (profile.data) {
+      setConfidence(String(profile.data.settings.confidence));
+      setMinAgeHours(String(profile.data.settings.minAgeHours));
+    }
   }, [profile.data]);
 
   async function forgetMemory(id: string) {
@@ -56,6 +60,7 @@ export function EmailFilingSettings() {
         : await rpc.emailFiling.settings.set(patch);
       queryClient.setQueryData(options.queryKey, next);
       setConfidence(String(next.settings.confidence));
+      setMinAgeHours(String(next.settings.minAgeHours));
     } catch (err) {
       toast.error(errorText(err, t`Could not save your filing settings`));
     } finally {
@@ -85,6 +90,15 @@ export function EmailFilingSettings() {
     void update({ confidence: Math.min(Math.max(value, policy.minConfidence), 100) });
   }
 
+  function saveMinAgeHours() {
+    const value = Math.round(Number(minAgeHours));
+    if (!Number.isFinite(value) || value === settings.minAgeHours) {
+      setMinAgeHours(String(settings.minAgeHours));
+      return;
+    }
+    void update({ minAgeHours: Math.min(Math.max(value, 0), 720) });
+  }
+
   function addSender() {
     const value = sender.trim().toLowerCase();
     if (!/^([^\s@]+@[^\s@]+\.[^\s@]+|@[^\s@]+\.[^\s@]+)$/.test(value)) {
@@ -103,8 +117,9 @@ export function EmailFilingSettings() {
         <div className="px-4 py-3 text-[13px] leading-relaxed text-muted-foreground">
           <Trans>
             Your assistants can look through your Inbox, in chat or in a routine, and suggest a
-            folder for each email. Nothing moves until you press File on the card, and Undo puts an
-            email back.
+            folder for each email. Unread and flagged emails are always left untouched until they
+            are read, unflagged, and older than your minimum age. Nothing moves until you press File
+            on the card, and Undo puts an email back.
           </Trans>
           {!outlookConnected ? (
             <p className="mt-2 text-foreground">
@@ -112,15 +127,53 @@ export function EmailFilingSettings() {
             </p>
           ) : null}
         </div>
+        {!hideMasterSwitch ? (
+          <SettingsRow
+            label={<Trans>Let assistants suggest filing</Trans>}
+            control={
+              <Switch
+                aria-label={t`Let assistants suggest filing`}
+                checked={settings.enabled}
+                disabled={busy}
+                onCheckedChange={(checked) => void update({ enabled: checked })}
+              />
+            }
+          />
+        ) : null}
         <SettingsRow
-          label={<Trans>Let assistants suggest filing</Trans>}
+          label={
+            <div>
+              <p>
+                <Trans>Only file emails older than</Trans>
+              </p>
+              <p className="text-[12.5px] text-muted-foreground">
+                <Trans>
+                  Wait this many hours before suggesting an email for filing (0 to include recent
+                  mail). Unread and flagged emails are always skipped.
+                </Trans>
+              </p>
+            </div>
+          }
           control={
-            <Switch
-              aria-label={t`Let assistants suggest filing`}
-              checked={settings.enabled}
-              disabled={busy}
-              onCheckedChange={(checked) => void update({ enabled: checked })}
-            />
+            <div className="flex items-center gap-1.5">
+              <Input
+                aria-label={t`Only file emails older than (hours)`}
+                type="number"
+                className="w-20"
+                min={0}
+                max={720}
+                value={minAgeHours}
+                disabled={busy}
+                onChange={(event) => setMinAgeHours(event.target.value)}
+                onBlur={saveMinAgeHours}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter") saveMinAgeHours();
+                }}
+              />
+              <span className="text-[13px] text-muted-foreground">
+                <Trans>hours</Trans>
+              </span>
+            </div>
           }
         />
         <SettingsRow

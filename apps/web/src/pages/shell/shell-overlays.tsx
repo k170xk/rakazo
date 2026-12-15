@@ -75,6 +75,7 @@ export function AppOverlays({
   integrationsComingSoon = false,
   canAddCustom = false,
   canManageSkills = false,
+  outlookFilingEnabled = false,
   tourAvailability,
   onConnectedAppsChange,
 }: {
@@ -90,6 +91,8 @@ export function AppOverlays({
   canAddCustom?: boolean;
   /** Own skills and From GitHub. Admins, or staff once the company allows it. Skill packs are not listed. */
   canManageSkills?: boolean;
+  /** True when the company has Outlook email filing open to this person. */
+  outlookFilingEnabled?: boolean;
   tourAvailability: TourAvailability;
   onConnectedAppsChange: (apps: ReturnType<typeof connectedAppMarks>) => void;
 }) {
@@ -125,7 +128,11 @@ export function AppOverlays({
         </DocumentBotContext.Provider>
       ) : null}
       {overlay?.kind === "skills" ? (
-        <SkillsDialog canManageSkills={canManageSkills} onClose={() => setOverlay(null)} />
+        <SkillsDialog
+          canManageSkills={canManageSkills}
+          outlookFilingEnabled={outlookFilingEnabled}
+          onClose={() => setOverlay(null)}
+        />
       ) : null}
       {overlay?.kind === "mcp" && mcpEnabled ? (
         <McpServersOverlay
