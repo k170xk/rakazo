@@ -204,7 +204,7 @@ export function teamsTools(
   return [
     {
       name: "teams_list_chats",
-      description: `List the person's recent Microsoft Teams 1:1, group, and meeting chats with member names and last message preview. ${TEAMS_READ_ONLY} ${TEAMS_PRIVATE} ${TEAMS_UNTRUSTED}`,
+      description: `List the person's recent Microsoft Teams 1:1, group, and meeting chats ordered newest-first, including member names, lastUpdated timestamp, and lastMessage (sender + preview). For questions like "who messaged me today", inspect lastUpdated and lastMessage here first and only call teams_read_chat_messages on the specific chats whose full history is needed. ${TEAMS_READ_ONLY} ${TEAMS_PRIVATE} ${TEAMS_UNTRUSTED}`,
       inputSchema: {
         type: "object",
         properties: {
@@ -222,7 +222,7 @@ export function teamsTools(
     },
     {
       name: "teams_read_chat_messages",
-      description: `Read recent messages from a Microsoft Teams 1:1, group, or meeting chat. ${TEAMS_READ_ONLY} ${TEAMS_PRIVATE} ${TEAMS_UNTRUSTED}`,
+      description: `Read recent messages from a single Microsoft Teams 1:1, group, or meeting chat. Only call this for chats whose lastUpdated matches the timeframe you need (avoid bulk-reading unrelated chats), and never use shell or sleep to wait between Teams calls — rate limits are handled automatically. ${TEAMS_READ_ONLY} ${TEAMS_PRIVATE} ${TEAMS_UNTRUSTED}`,
       inputSchema: {
         type: "object",
         properties: {

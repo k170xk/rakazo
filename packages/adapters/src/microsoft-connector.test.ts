@@ -771,4 +771,180 @@ describe("MicrosoftConnector", () => {
       events.push(event);
     expect(events[0]?.type).toBe("error");
   });
+
+  const teamsContext: AdapterContext = {
+    ...context,
+    connectedConnections: [
+      {
+        id: "conn-1",
+        connectorId: "microsoft",
+        externalId: "microsoft-teams",
+        displayName: "Microsoft Teams",
+        providerRef: "state-teams",
+      },
+    ],
+  };
+
+  function teamsHarness(
+    fetch: typeof globalThis.fetch,
+    sleep?: (ms: number, signal?: AbortSignal) => Promise<void>,
+  ) {
+    const row = {
+      id: "conn-1",
+      spaceId: "space-1",
+      userId: "user-1",
+      provider: "microsoft-teams",
+      status: "connected",
+      secretId: "sec-teams",
+      providerRef: "microsoft-teams",
+      metadata: { account: { name: "Keith", email: "keith@ocsc.co.uk" } },
+    };
+    const prisma = {
+      connection: { findMany: vi.fn(async () => [row]), updateMany: vi.fn() },
+      secret: { findFirst: vi.fn(async () => ({ id: "sec-teams", ciphertext: "cipher" })) },
+    } as unknown as PrismaClient;
+    const secrets = {
+      load: vi.fn(async () => JSON.stringify({ refreshToken: "rt-1" })),
+    } as unknown as SecretStore;
+    return new MicrosoftConnector(CONFIG, prisma, secrets, { fetch, sleep });
+  }
+
+  it("retries Microsoft Graph 429 responses using Retry-After and succeeds", async () => {
+    const sleeps: number[] = [];
+    let messageAttempts = 0;
+    const fetch = vi.fn(async (input: string | URL | Request) => {
+      const url = new URL(String(input instanceof Request ? input.url : input));
+      if (url.hostname === "login.microsoftonline.com") {
+        return Response.json({
+          access_token: "tok-teams",
+          refresh_token: "rt-1",
+          expires_in: 3_600,
+        });
+      }
+      messageAttempts += 1;
+      if (messageAttempts === 1) {
+        return new Response(JSON.stringify({ error: { message: "Too Many Requests" } }), {
+          status: 429,
+          headers: { "retry-after": "3" },
+        });
+      }
+      return Response.json({ value: [{ id: "m1", body: { content: "Hi" } }] });
+    }) as unknown as typeof globalThis.fetch;
+
+    const connector = teamsHarness(fetch, async (ms) => {
+      sleeps.push(ms);
+    });
+
+    const events: ConnectorEvent[] = [];
+    for await (const event of connector.execute(
+      {
+        tool: "teams_read_chat_messages",
+        args: { chat_id: "chat-1" },
+        executionId: "e-429",
+        route: {
+          connectorId: "microsoft",
+          toolName: "teams_read_chat_messages",
+          connectionId: "conn-1",
+        },
+      },
+      teamsContext,
+    )) {
+      events.push(event);
+    }
+
+    expect(sleeps).toEqual([3_000]);
+    expect(messageAttempts).toBe(2);
+    expect(events[0]).toMatchObject({ type: "result" });
+  });
+
+  it("caps parallel Teams Graph calls per connection to avoid tripping 429 throttles", async () => {
+    let inFlight = 0;
+    let peakInFlight = 0;
+    const fetch = vi.fn(async (input: string | URL | Request) => {
+      const url = new URL(String(input instanceof Request ? input.url : input));
+      if (url.hostname === "login.microsoftonline.com") {
+        return Response.json({
+          access_token: "tok-teams",
+          refresh_token: "rt-1",
+          expires_in: 3_600,
+        });
+      }
+      inFlight += 1;
+      peakInFlight = Math.max(peakInFlight, inFlight);
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      inFlight -= 1;
+      return Response.json({ value: [] });
+    }) as unknown as typeof globalThis.fetch;
+
+    const connector = teamsHarness(fetch);
+    const calls = Array.from({ length: 6 }, async (_, i) => {
+      const events: ConnectorEvent[] = [];
+      for await (const event of connector.execute(
+        {
+          tool: "teams_read_chat_messages",
+          args: { chat_id: `chat-${i}` },
+          executionId: `e-par-${i}`,
+          route: {
+            connectorId: "microsoft",
+            toolName: "teams_read_chat_messages",
+            connectionId: "conn-1",
+          },
+        },
+        teamsContext,
+      )) {
+        events.push(event);
+      }
+      return events;
+    });
+
+    const results = await Promise.all(calls);
+    expect(peakInFlight).toBeLessThanOrEqual(2);
+    expect(peakInFlight).toBeGreaterThanOrEqual(1);
+    expect(results.every((events) => events[0]?.type === "result")).toBe(true);
+  });
+
+  it("returns clear non-sleep guidance if Graph 429 retries are exhausted", async () => {
+    const sleeps: number[] = [];
+    const fetch = vi.fn(async (input: string | URL | Request) => {
+      const url = new URL(String(input instanceof Request ? input.url : input));
+      if (url.hostname === "login.microsoftonline.com") {
+        return Response.json({
+          access_token: "tok-teams",
+          refresh_token: "rt-1",
+          expires_in: 3_600,
+        });
+      }
+      return new Response(JSON.stringify({ error: { message: "Too Many Requests" } }), {
+        status: 429,
+        headers: { "retry-after": "2" },
+      });
+    }) as unknown as typeof globalThis.fetch;
+
+    const connector = teamsHarness(fetch, async (ms) => {
+      sleeps.push(ms);
+    });
+
+    const events: ConnectorEvent[] = [];
+    for await (const event of connector.execute(
+      {
+        tool: "teams_read_chat_messages",
+        args: { chat_id: "chat-1" },
+        executionId: "e-429-fail",
+        route: {
+          connectorId: "microsoft",
+          toolName: "teams_read_chat_messages",
+          connectionId: "conn-1",
+        },
+      },
+      teamsContext,
+    )) {
+      events.push(event);
+    }
+
+    expect(sleeps).toEqual([2_000, 2_000, 2_000]);
+    expect(events[0]).toMatchObject({
+      type: "error",
+      message: expect.stringContaining("Do not use shell or sleep"),
+    });
+  });
 });

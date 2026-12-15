@@ -194,6 +194,8 @@ export interface DriveItem {
 
 export interface MicrosoftConnectorDependencies {
   fetch?: typeof fetch;
+  /** Override backoff wait in tests so 429 retry specs run instantaneously. */
+  sleep?: (ms: number, signal?: AbortSignal) => Promise<void>;
 }
 
 type ConnectionRow = {
@@ -310,6 +312,8 @@ const ID_ARGS = {
  */
 export class MicrosoftConnector implements ManagedConnectorProvider {
   private readonly accessTokens = new Map<string, { value: string; expiresAt: number }>();
+  /** Caps simultaneous Teams Graph requests per connection so parallel tool calls do not trip Graph 429s. */
+  private readonly teamsGates = new Map<string, { active: number; waiters: Array<() => void> }>();
 
   constructor(
     private readonly config: MicrosoftConnectorConfig,
@@ -706,7 +710,7 @@ export class MicrosoftConnector implements ManagedConnectorProvider {
       if (wanted === TEAMS_PROVIDER) {
         const teamsToken = await this.accessToken(row, context);
         token = teamsToken;
-        yield* runTeamsTool(this.teamsGraph(teamsToken, context.signal), tool, call.args);
+        yield* runTeamsTool(this.teamsGraph(teamsToken, context.signal, row.id), tool, call.args);
         return;
       }
       if (wanted === TODO_PROVIDER) {
@@ -1409,23 +1413,31 @@ export class MicrosoftConnector implements ManagedConnectorProvider {
     } = {},
   ): Promise<T> {
     const app = options.app ?? "SharePoint";
-    const abort = combineSignals(signal, AbortSignal.timeout(REQUEST_TIMEOUT_MS));
     const hasBody = options.body !== undefined;
-    const response = await this.fetch()(`${GRAPH}${path}`, {
-      method,
-      headers: {
-        ...options.headers,
-        authorization: `Bearer ${token}`,
-        accept: "application/json",
-        ...(hasBody ? { "content-type": "application/json" } : {}),
-      },
-      ...(hasBody ? { body: JSON.stringify(options.body) } : {}),
-      signal: abort,
-    });
-    if (response.status === 204 && options.allow204) return {} as T;
-    const text = new TextDecoder().decode(await readBodyCapped(response, MAX_JSON_BYTES, abort));
-    if (!response.ok) throw graphError(app, response.status, text);
-    return (text ? JSON.parse(text) : {}) as T;
+    for (let attempt = 0; ; attempt += 1) {
+      const abort = combineSignals(signal, AbortSignal.timeout(REQUEST_TIMEOUT_MS));
+      const response = await this.fetch()(`${GRAPH}${path}`, {
+        method,
+        headers: {
+          ...options.headers,
+          authorization: `Bearer ${token}`,
+          accept: "application/json",
+          ...(hasBody ? { "content-type": "application/json" } : {}),
+        },
+        ...(hasBody ? { body: JSON.stringify(options.body) } : {}),
+        signal: abort,
+      });
+      if (shouldRetryGraph(method, response.status, attempt)) {
+        const delayMs = graphRetryDelayMs(response.headers.get("retry-after"), attempt);
+        await response.body?.cancel().catch(() => undefined);
+        await this.sleep(delayMs, signal);
+        continue;
+      }
+      if (response.status === 204 && options.allow204) return {} as T;
+      const text = new TextDecoder().decode(await readBodyCapped(response, MAX_JSON_BYTES, abort));
+      if (!response.ok) throw graphError(app, response.status, text);
+      return (text ? JSON.parse(text) : {}) as T;
+    }
   }
 
   private async graphText(
@@ -1435,18 +1447,26 @@ export class MicrosoftConnector implements ManagedConnectorProvider {
     options: { app?: string; headers?: Record<string, string> } = {},
   ): Promise<string> {
     const app = options.app ?? "Microsoft Teams";
-    const abort = combineSignals(signal, AbortSignal.timeout(REQUEST_TIMEOUT_MS));
-    const response = await this.fetch()(`${GRAPH}${path}`, {
-      method: "GET",
-      headers: {
-        ...options.headers,
-        authorization: `Bearer ${token}`,
-      },
-      signal: abort,
-    });
-    const text = new TextDecoder().decode(await readBodyCapped(response, MAX_JSON_BYTES, abort));
-    if (!response.ok) throw graphError(app, response.status, text);
-    return text;
+    for (let attempt = 0; ; attempt += 1) {
+      const abort = combineSignals(signal, AbortSignal.timeout(REQUEST_TIMEOUT_MS));
+      const response = await this.fetch()(`${GRAPH}${path}`, {
+        method: "GET",
+        headers: {
+          ...options.headers,
+          authorization: `Bearer ${token}`,
+        },
+        signal: abort,
+      });
+      if (shouldRetryGraph("GET", response.status, attempt)) {
+        const delayMs = graphRetryDelayMs(response.headers.get("retry-after"), attempt);
+        await response.body?.cancel().catch(() => undefined);
+        await this.sleep(delayMs, signal);
+        continue;
+      }
+      const text = new TextDecoder().decode(await readBodyCapped(response, MAX_JSON_BYTES, abort));
+      if (!response.ok) throw graphError(app, response.status, text);
+      return text;
+    }
   }
 
   private calendarGraph(
@@ -1469,17 +1489,76 @@ export class MicrosoftConnector implements ManagedConnectorProvider {
   }
 
   /** Strictly GET-only client for Microsoft Teams; never sends, edits, or deletes messages. */
-  private teamsGraph(token: string, signal: AbortSignal | undefined): TeamsGraph {
+  private teamsGraph(
+    token: string,
+    signal: AbortSignal | undefined,
+    gateKey = "default",
+  ): TeamsGraph {
     return {
       json: (path, headers) => {
         assertTeamsRead(path);
-        return this.graphJson(token, path, signal, { app: "Microsoft Teams", headers });
+        return this.withTeamsGate(gateKey, signal, () =>
+          this.graphJson(token, path, signal, { app: "Microsoft Teams", headers }),
+        );
       },
       text: (path, headers) => {
         assertTeamsRead(path);
-        return this.graphText(token, path, signal, { app: "Microsoft Teams", headers });
+        return this.withTeamsGate(gateKey, signal, () =>
+          this.graphText(token, path, signal, { app: "Microsoft Teams", headers }),
+        );
       },
     };
+  }
+
+  /** Caps concurrent Teams Graph requests per connection so parallel tool calls stay below Graph 429 limits. */
+  private async withTeamsGate<T>(
+    gateKey: string,
+    signal: AbortSignal | undefined,
+    fn: () => Promise<T>,
+  ): Promise<T> {
+    if (signal?.aborted) {
+      throw signal.reason ?? new DOMException("Aborted", "AbortError");
+    }
+    let gate = this.teamsGates.get(gateKey);
+    if (!gate) {
+      gate = { active: 0, waiters: [] };
+      this.teamsGates.set(gateKey, gate);
+    }
+    if (gate.active >= TEAMS_MAX_CONCURRENT) {
+      await new Promise<void>((resolve, reject) => {
+        const wake = () => {
+          signal?.removeEventListener("abort", onAbort);
+          resolve();
+        };
+        const onAbort = () => {
+          const idx = gate!.waiters.indexOf(wake);
+          if (idx >= 0) gate!.waiters.splice(idx, 1);
+          if (gate!.active === 0 && gate!.waiters.length === 0) {
+            this.teamsGates.delete(gateKey);
+          }
+          reject(signal?.reason ?? new DOMException("Aborted", "AbortError"));
+        };
+        gate!.waiters.push(wake);
+        signal?.addEventListener("abort", onAbort, { once: true });
+      });
+    }
+    gate.active += 1;
+    try {
+      return await fn();
+    } finally {
+      gate.active -= 1;
+      const next = gate.waiters.shift();
+      if (next) {
+        next();
+      } else if (gate.active === 0) {
+        this.teamsGates.delete(gateKey);
+      }
+    }
+  }
+
+  private sleep(ms: number, signal?: AbortSignal): Promise<void> {
+    if (this.dependencies.sleep) return this.dependencies.sleep(ms, signal);
+    return abortableSleep(ms, signal);
   }
 
   private todoGraph(token: string, signal: AbortSignal | undefined): TodoGraph {
@@ -1669,6 +1748,56 @@ export class MicrosoftConnector implements ManagedConnectorProvider {
 
 class MicrosoftGrantError extends Error {}
 
+const MAX_GRAPH_RETRIES = 3;
+const GRAPH_RETRY_MIN_MS = 1_000;
+const GRAPH_RETRY_MAX_MS = 20_000;
+const TEAMS_MAX_CONCURRENT = 2;
+
+function shouldRetryGraph(
+  method: "GET" | "POST" | "PATCH" | "DELETE",
+  status: number,
+  attempt: number,
+): boolean {
+  if (attempt >= MAX_GRAPH_RETRIES) return false;
+  if (status === 429) return true;
+  return status === 503 && method === "GET";
+}
+
+function graphRetryDelayMs(retryAfterHeader: string | null, attempt: number): number {
+  if (retryAfterHeader) {
+    const seconds = Number(retryAfterHeader.trim());
+    if (Number.isFinite(seconds) && seconds > 0) {
+      return Math.min(Math.max(Math.ceil(seconds * 1000), GRAPH_RETRY_MIN_MS), GRAPH_RETRY_MAX_MS);
+    }
+    const when = Date.parse(retryAfterHeader);
+    if (Number.isFinite(when)) {
+      const delta = when - Date.now();
+      if (delta > 0) {
+        return Math.min(Math.max(delta, GRAPH_RETRY_MIN_MS), GRAPH_RETRY_MAX_MS);
+      }
+    }
+  }
+  const backoff = [1_000, 2_500, 5_000][attempt] ?? 5_000;
+  return Math.min(backoff, GRAPH_RETRY_MAX_MS);
+}
+
+function abortableSleep(ms: number, signal?: AbortSignal): Promise<void> {
+  if (signal?.aborted) {
+    return Promise.reject(signal.reason ?? new DOMException("Aborted", "AbortError"));
+  }
+  return new Promise((resolve, reject) => {
+    const onAbort = () => {
+      clearTimeout(timer);
+      reject(signal?.reason ?? new DOMException("Aborted", "AbortError"));
+    };
+    const timer = setTimeout(() => {
+      signal?.removeEventListener("abort", onAbort);
+      resolve();
+    }, ms);
+    signal?.addEventListener("abort", onAbort, { once: true });
+  });
+}
+
 function graphError(app: string, status: number, text: string): Error {
   let message = `HTTP ${status}`;
   try {
@@ -1687,6 +1816,11 @@ function graphError(app: string, status: number, text: string): Error {
             : "that item";
   if (status === 404) return new Error(`${app} could not find ${thing}.`);
   if (status === 403) return new Error(`${app} refused access to ${thing} for this person.`);
+  if (status === 429) {
+    return new Error(
+      `${app} is temporarily rate-limiting requests. Do not use shell or sleep to wait; narrow your query or report what you already retrieved.`,
+    );
+  }
   return new Error(`${app} returned ${message}`);
 }
 
