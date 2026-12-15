@@ -3,14 +3,15 @@ import type { ConnectorEvent, ConnectorTool } from "@rakazo/adapter-kit";
 export const OUTLOOK_CALENDAR_PROVIDER = "outlook-calendar";
 
 /**
- * Calendar scopes on OCSC's Entra app.
+ * Calendar scopes matching OCSC's consented Entra app permissions:
  * - Calendars.ReadWrite: own calendar CRUD, invite responses, Teams meeting links, getSchedule.
  * - Calendars.Read.Shared: findMeetingTimes + shared free/busy comparisons.
- * - User.ReadBasic.All + People.Read: resolve colleague names to email addresses.
- * - MailboxSettings.Read: user's working hours & timezone.
+ * - User.ReadBasic.All: resolve colleague names to email addresses via /users.
+ * - MailboxSettings.ReadWrite: user's working hours & timezone (Entra grants ReadWrite, not Read).
+ * Does NOT request People.Read (not granted in Entra; requesting it triggers admin-approval walls).
  */
 export const OUTLOOK_CALENDAR_SCOPES =
-  "openid profile offline_access User.Read Calendars.ReadWrite Calendars.Read.Shared User.ReadBasic.All MailboxSettings.Read People.Read";
+  "openid profile offline_access User.Read Calendars.ReadWrite Calendars.Read.Shared User.ReadBasic.All MailboxSettings.ReadWrite";
 
 export const OUTLOOK_CALENDAR_TOOL_NAMES: readonly string[] = [
   "calendar_list_calendars",
@@ -737,73 +738,41 @@ export async function* runCalendarTool(
       [];
     const seen = new Set<string>();
 
-    // Prefer /me/people (relevance-ranked by collaboration) then top up from /users directory.
+    // Resolve colleagues from the organisation directory using User.ReadBasic.All.
+    const escaped = query.replace(/'/g, "''");
+    const filter = `startswith(displayName,'${escaped}') or startswith(mail,'${escaped}') or startswith(givenName,'${escaped}') or startswith(surname,'${escaped}')`;
     try {
-      const phrase = `"${query.replace(/"/g, "")}"`;
-      const people = await graph.request<{
+      const users = await graph.request<{
         value?: Array<{
           displayName?: string;
+          mail?: string;
+          userPrincipalName?: string;
           jobTitle?: string;
           department?: string;
-          scoredEmailAddresses?: Array<{ address?: string }>;
         }>;
       }>(
         "GET",
-        `/me/people?$search=${encodeURIComponent(phrase)}&$top=${limit}&$select=displayName,jobTitle,department,scoredEmailAddresses`,
+        `/users?$filter=${encodeURIComponent(filter)}&$top=${limit}&$select=displayName,mail,userPrincipalName,jobTitle,department`,
       );
-      for (const p of people.value ?? []) {
-        const email = p.scoredEmailAddresses?.[0]?.address?.trim();
+      for (const u of users.value ?? []) {
+        const email = (u.mail || u.userPrincipalName || "").trim();
         if (!email) continue;
         const key = email.toLowerCase();
         if (seen.has(key)) continue;
         seen.add(key);
         results.push({
-          name: p.displayName ?? email,
+          name: u.displayName ?? email,
           email,
-          ...(p.jobTitle ? { jobTitle: p.jobTitle } : {}),
-          ...(p.department ? { department: p.department } : {}),
+          ...(u.jobTitle ? { jobTitle: u.jobTitle } : {}),
+          ...(u.department ? { department: u.department } : {}),
         });
+        if (results.length >= limit) break;
       }
     } catch {
-      // People.Read might not be consented yet; fall through to /users.
-    }
-
-    if (results.length < limit) {
-      const escaped = query.replace(/'/g, "''");
-      const filter = `startswith(displayName,'${escaped}') or startswith(mail,'${escaped}') or startswith(givenName,'${escaped}') or startswith(surname,'${escaped}')`;
-      try {
-        const users = await graph.request<{
-          value?: Array<{
-            displayName?: string;
-            mail?: string;
-            userPrincipalName?: string;
-            jobTitle?: string;
-            department?: string;
-          }>;
-        }>(
-          "GET",
-          `/users?$filter=${encodeURIComponent(filter)}&$top=${limit}&$select=displayName,mail,userPrincipalName,jobTitle,department`,
+      if (results.length === 0) {
+        throw new Error(
+          "Could not search colleagues. Check that User.ReadBasic.All is granted in Entra.",
         );
-        for (const u of users.value ?? []) {
-          const email = (u.mail || u.userPrincipalName || "").trim();
-          if (!email) continue;
-          const key = email.toLowerCase();
-          if (seen.has(key)) continue;
-          seen.add(key);
-          results.push({
-            name: u.displayName ?? email,
-            email,
-            ...(u.jobTitle ? { jobTitle: u.jobTitle } : {}),
-            ...(u.department ? { department: u.department } : {}),
-          });
-          if (results.length >= limit) break;
-        }
-      } catch {
-        if (results.length === 0) {
-          throw new Error(
-            "Could not search colleagues. Check that User.ReadBasic.All or People.Read is granted in Entra.",
-          );
-        }
       }
     }
 

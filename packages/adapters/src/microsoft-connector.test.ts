@@ -452,22 +452,22 @@ describe("MicrosoftConnector", () => {
       { provider: "outlook-calendar", redirectUrl: "ignored" },
       context,
     );
-    expect(new URL(calStarted.authorizationUrl!).searchParams.get("scope")).toContain(
-      "Calendars.ReadWrite",
+    expect(new URL(calStarted.authorizationUrl!).searchParams.get("scope")).toBe(
+      "openid profile offline_access User.Read Calendars.ReadWrite Calendars.Read.Shared User.ReadBasic.All MailboxSettings.ReadWrite",
     );
     const teamsStarted = await connector.begin(
       { provider: "microsoft-teams", redirectUrl: "ignored" },
       context,
     );
-    expect(new URL(teamsStarted.authorizationUrl!).searchParams.get("scope")).not.toMatch(
-      /Write|Send/i,
+    expect(new URL(teamsStarted.authorizationUrl!).searchParams.get("scope")).toBe(
+      "openid profile offline_access User.Read Chat.Read Team.ReadBasic.All",
     );
     const todoStarted = await connector.begin(
       { provider: "microsoft-todo", redirectUrl: "ignored" },
       context,
     );
-    expect(new URL(todoStarted.authorizationUrl!).searchParams.get("scope")).toContain(
-      "Tasks.ReadWrite",
+    expect(new URL(todoStarted.authorizationUrl!).searchParams.get("scope")).toBe(
+      "openid profile offline_access User.Read Tasks.ReadWrite",
     );
   });
 

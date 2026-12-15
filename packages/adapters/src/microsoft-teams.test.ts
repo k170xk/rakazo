@@ -16,11 +16,22 @@ async function collect(iter: AsyncIterable<{ type: string; data?: unknown; messa
 }
 
 describe("microsoft-teams", () => {
-  it("is strictly read-only in scopes and route allowlist", () => {
+  it("is strictly read-only in scopes and route allowlist, requesting only consented Entra scopes", () => {
     expect(TEAMS_SCOPES).not.toMatch(/Write|Send/i);
-    expect(TEAMS_SCOPES).toContain("Chat.Read");
-    expect(TEAMS_SCOPES).toContain("ChannelMessage.Read.All");
-    expect(TEAMS_SCOPES).toContain("OnlineMeetingTranscript.Read.All");
+    const scopes = TEAMS_SCOPES.split(" ");
+    expect(scopes).toEqual([
+      "openid",
+      "profile",
+      "offline_access",
+      "User.Read",
+      "Chat.Read",
+      "Team.ReadBasic.All",
+    ]);
+    // Unconsented scopes must not be requested at OAuth sign-in
+    expect(scopes).not.toContain("Channel.ReadBasic.All");
+    expect(scopes).not.toContain("ChannelMessage.Read.All");
+    expect(scopes).not.toContain("OnlineMeetings.Read");
+    expect(scopes).not.toContain("OnlineMeetingTranscript.Read.All");
 
     expect(() => assertTeamsRead("/me/chats")).not.toThrow();
     expect(() => assertTeamsRead("/me/chats/chat-1/messages")).not.toThrow();

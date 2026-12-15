@@ -3,14 +3,17 @@ import type { ConnectorEvent, ConnectorTool } from "@rakazo/adapter-kit";
 export const TEAMS_PROVIDER = "microsoft-teams";
 
 /**
- * Strictly read-only Microsoft Teams scopes:
+ * Strictly read-only Microsoft Teams scopes matching OCSC's consented Entra app permissions:
  * - Chat.Read: 1:1, group, and meeting chats
- * - Team.ReadBasic.All, Channel.ReadBasic.All, ChannelMessage.Read.All: Teams & channels
- * - OnlineMeetings.Read, OnlineMeetingTranscript.Read.All: Teams meeting transcripts
+ * - Team.ReadBasic.All: list the signed-in person's joined Teams
+ * Optional scopes NOT requested at sign-in because they are not yet granted in Entra:
+ * - Channel.ReadBasic.All, ChannelMessage.Read.All (channel listing & posts)
+ * - OnlineMeetings.Read, OnlineMeetingTranscript.Read.All (Teams meeting transcripts)
+ * Requesting unconsented scopes blocks OAuth sign-in with an Entra admin-approval prompt.
  * Never includes Chat.ReadWrite, ChatMessage.Send, or ChannelMessage.Send.
  */
 export const TEAMS_SCOPES =
-  "openid profile offline_access User.Read Chat.Read Team.ReadBasic.All Channel.ReadBasic.All ChannelMessage.Read.All OnlineMeetings.Read OnlineMeetingTranscript.Read.All";
+  "openid profile offline_access User.Read Chat.Read Team.ReadBasic.All";
 
 export const TEAMS_TOOL_NAMES: readonly string[] = [
   "teams_list_chats",
@@ -465,17 +468,26 @@ export async function* runTeamsTool(
 
   if (tool === "teams_list_channels") {
     const teamId = requiredId(args.team_id, "team_id");
-    const page = await graph.json<{
-      value?: Array<{
-        id: string;
-        displayName?: string;
-        description?: string;
-        membershipType?: string;
-        webUrl?: string;
-      }>;
-    }>(
-      `/teams/${encodeURIComponent(teamId)}/channels?$select=id,displayName,description,membershipType,webUrl`,
-    );
+    const page = await graph
+      .json<{
+        value?: Array<{
+          id: string;
+          displayName?: string;
+          description?: string;
+          membershipType?: string;
+          webUrl?: string;
+        }>;
+      }>(
+        `/teams/${encodeURIComponent(teamId)}/channels?$select=id,displayName,description,membershipType,webUrl`,
+      )
+      .catch((error) => {
+        if (/refused access|403/i.test(String(error))) {
+          throw new Error(
+            "Listing Teams channels requires the Channel.ReadBasic.All permission in Microsoft Entra.",
+          );
+        }
+        throw error;
+      });
     yield {
       type: "result",
       data: {
@@ -500,10 +512,19 @@ export async function* runTeamsTool(
       throw new Error("That page token is not valid.");
     }
     const limit = cleanLimit(args.limit, MSG_LIST_DEFAULT, MSG_LIST_MAX);
-    const page = await graph.json<{ value?: GraphTeamsMessage[]; "@odata.nextLink"?: string }>(
-      continuation ??
-        `/teams/${encodeURIComponent(teamId)}/channels/${encodeURIComponent(channelId)}/messages?$top=${limit}`,
-    );
+    const page = await graph
+      .json<{ value?: GraphTeamsMessage[]; "@odata.nextLink"?: string }>(
+        continuation ??
+          `/teams/${encodeURIComponent(teamId)}/channels/${encodeURIComponent(channelId)}/messages?$top=${limit}`,
+      )
+      .catch((error) => {
+        if (/refused access|403/i.test(String(error))) {
+          throw new Error(
+            "Reading Teams channel posts requires the ChannelMessage.Read.All permission in Microsoft Entra.",
+          );
+        }
+        throw error;
+      });
     const messages = (page.value ?? [])
       .filter((m) => !m.deletedDateTime && m.messageType !== "systemEventMessage")
       .map(describeTeamsMessage);
@@ -526,9 +547,18 @@ export async function* runTeamsTool(
     const channelId = requiredId(args.channel_id, "channel_id");
     const messageId = requiredId(args.message_id, "message_id");
     const limit = cleanLimit(args.limit, MSG_LIST_DEFAULT, MSG_LIST_MAX);
-    const page = await graph.json<{ value?: GraphTeamsMessage[] }>(
-      `/teams/${encodeURIComponent(teamId)}/channels/${encodeURIComponent(channelId)}/messages/${encodeURIComponent(messageId)}/replies?$top=${limit}`,
-    );
+    const page = await graph
+      .json<{ value?: GraphTeamsMessage[] }>(
+        `/teams/${encodeURIComponent(teamId)}/channels/${encodeURIComponent(channelId)}/messages/${encodeURIComponent(messageId)}/replies?$top=${limit}`,
+      )
+      .catch((error) => {
+        if (/refused access|403/i.test(String(error))) {
+          throw new Error(
+            "Reading Teams channel replies requires the ChannelMessage.Read.All permission in Microsoft Entra.",
+          );
+        }
+        throw error;
+      });
     const replies = (page.value ?? [])
       .filter((m) => !m.deletedDateTime && m.messageType !== "systemEventMessage")
       .map(describeTeamsMessage);
@@ -547,16 +577,27 @@ export async function* runTeamsTool(
         : undefined;
     let meetingSubject: string | undefined;
 
+    const transcriptHint = (error: unknown) => {
+      if (/refused access|403/i.test(String(error))) {
+        throw new Error(
+          "Reading Teams meeting transcripts requires OnlineMeetings.Read and OnlineMeetingTranscript.Read.All in Microsoft Entra.",
+        );
+      }
+      throw error;
+    };
+
     if (!meetingId && joinWebUrl) {
       const escaped = joinWebUrl.replace(/'/g, "''");
-      const found = await graph.json<{
-        value?: Array<{
-          id: string;
-          subject?: string;
-          startDateTime?: string;
-          endDateTime?: string;
-        }>;
-      }>(`/me/onlineMeetings?$filter=${encodeURIComponent(`JoinWebUrl eq '${escaped}'`)}`);
+      const found = await graph
+        .json<{
+          value?: Array<{
+            id: string;
+            subject?: string;
+            startDateTime?: string;
+            endDateTime?: string;
+          }>;
+        }>(`/me/onlineMeetings?$filter=${encodeURIComponent(`JoinWebUrl eq '${escaped}'`)}`)
+        .catch(transcriptHint);
       const meeting = found.value?.[0];
       if (!meeting) {
         yield {
@@ -570,14 +611,16 @@ export async function* runTeamsTool(
     }
 
     if (meetingId) {
-      const page = await graph.json<{
-        value?: Array<{
-          id: string;
-          meetingId?: string;
-          createdDateTime?: string;
-          endDateTime?: string;
-        }>;
-      }>(`/me/onlineMeetings/${encodeURIComponent(meetingId)}/transcripts`);
+      const page = await graph
+        .json<{
+          value?: Array<{
+            id: string;
+            meetingId?: string;
+            createdDateTime?: string;
+            endDateTime?: string;
+          }>;
+        }>(`/me/onlineMeetings/${encodeURIComponent(meetingId)}/transcripts`)
+        .catch(transcriptHint);
       yield {
         type: "result",
         data: {
@@ -594,14 +637,16 @@ export async function* runTeamsTool(
       return;
     }
 
-    const all = await graph.json<{
-      value?: Array<{
-        id: string;
-        meetingId?: string;
-        createdDateTime?: string;
-        endDateTime?: string;
-      }>;
-    }>("/me/onlineMeetings/getAllTranscripts");
+    const all = await graph
+      .json<{
+        value?: Array<{
+          id: string;
+          meetingId?: string;
+          createdDateTime?: string;
+          endDateTime?: string;
+        }>;
+      }>("/me/onlineMeetings/getAllTranscripts")
+      .catch(transcriptHint);
     yield {
       type: "result",
       data: {
@@ -619,10 +664,19 @@ export async function* runTeamsTool(
   if (tool === "teams_read_meeting_transcript") {
     const meetingId = requiredId(args.meeting_id, "meeting_id");
     const transcriptId = requiredId(args.transcript_id, "transcript_id");
-    const vtt = await graph.text(
-      `/me/onlineMeetings/${encodeURIComponent(meetingId)}/transcripts/${encodeURIComponent(transcriptId)}/content?$format=text/vtt`,
-      { accept: "text/vtt" },
-    );
+    const vtt = await graph
+      .text(
+        `/me/onlineMeetings/${encodeURIComponent(meetingId)}/transcripts/${encodeURIComponent(transcriptId)}/content?$format=text/vtt`,
+        { accept: "text/vtt" },
+      )
+      .catch((error) => {
+        if (/refused access|403/i.test(String(error))) {
+          throw new Error(
+            "Reading Teams meeting transcripts requires OnlineMeetings.Read and OnlineMeetingTranscript.Read.All in Microsoft Entra.",
+          );
+        }
+        throw error;
+      });
     const parsed = parseVttTranscript(vtt);
     const truncated = parsed.length > TRANSCRIPT_MAX_CHARS;
     yield {

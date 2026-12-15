@@ -16,12 +16,20 @@ async function collect(iter: AsyncIterable<{ type: string; data?: unknown; messa
 }
 
 describe("microsoft-calendar", () => {
-  it("requests delegated calendar and colleague-lookup scopes", () => {
+  it("requests only consented delegated calendar and colleague-lookup scopes", () => {
     const scopes = OUTLOOK_CALENDAR_SCOPES.split(" ");
-    expect(scopes).toContain("Calendars.ReadWrite");
-    expect(scopes).toContain("Calendars.Read.Shared");
-    expect(scopes).toContain("User.ReadBasic.All");
-    expect(scopes).toContain("MailboxSettings.Read");
+    expect(scopes).toEqual([
+      "openid",
+      "profile",
+      "offline_access",
+      "User.Read",
+      "Calendars.ReadWrite",
+      "Calendars.Read.Shared",
+      "User.ReadBasic.All",
+      "MailboxSettings.ReadWrite",
+    ]);
+    expect(scopes).not.toContain("People.Read");
+    expect(scopes).not.toContain("MailboxSettings.Read");
   });
 
   it("blocks reading another user's events or calendarView directly", () => {
