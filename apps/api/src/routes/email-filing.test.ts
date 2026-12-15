@@ -85,6 +85,7 @@ function setup(unread: readonly string[] = [], flagged: readonly string[] = []) 
     } as unknown,
   };
   const remembered: Array<{ jobKey: string; folderId: string }> = [];
+  let storedProfile: { id: string; version: number; content: unknown } | null = null;
   const prisma = {
     user: { findUnique: async () => ({ email: "staff@ocsc.co.uk", emailVerified: true }) },
     emailFilingBatch: {
@@ -102,7 +103,24 @@ function setup(unread: readonly string[] = [], flagged: readonly string[] = []) 
         return { count: 1 };
       },
     },
-    emailFilingProfile: { findFirst: async () => null },
+    emailFilingProfile: {
+      findFirst: async () => (storedProfile ? { ...storedProfile } : null),
+      create: async ({ data }: { data: { content: unknown } }) => {
+        storedProfile = { id: "prof-1", version: 1, content: data.content };
+        return storedProfile;
+      },
+      updateMany: async ({
+        where,
+        data,
+      }: {
+        where: { version: number };
+        data: { content: unknown };
+      }) => {
+        if (!storedProfile || storedProfile.version !== where.version) return { count: 0 };
+        storedProfile = { ...storedProfile, content: data.content, version: storedProfile.version + 1 };
+        return { count: 1 };
+      },
+    },
     emailFilingFolder: {
       findFirst: async () => null,
       upsert: async ({ create }: { create: { jobKey: string; folderId: string } }) => {
@@ -358,6 +376,31 @@ describe("filing on the person's press of File", () => {
       id: "i1",
       status: "proposed",
       error: "This email is flagged for action, so it was left where it is.",
+    });
+  });
+
+  it("stamps today as onlyFromDate when enabling filing, and lets the person edit it", async () => {
+    setCompanyPolicy({ features: { ...DEFAULT_COMPANY_FEATURES, outlookFiling: true } });
+    const { routes } = setup();
+    const today = new Date().toISOString().slice(0, 10);
+    const enabled = (await routes.settings.set!({
+      context: { actor },
+      input: { enabled: true },
+    })) as { settings: { enabled: boolean; onlyFromDate: string | null; minAgeHours: number } };
+    expect(enabled.settings).toMatchObject({
+      enabled: true,
+      onlyFromDate: today,
+      minAgeHours: 12,
+    });
+
+    const edited = (await routes.settings.set!({
+      context: { actor },
+      input: { onlyFromDate: "2026-12-01", minAgeHours: 24 },
+    })) as { settings: { enabled: boolean; onlyFromDate: string | null; minAgeHours: number } };
+    expect(edited.settings).toMatchObject({
+      enabled: true,
+      onlyFromDate: "2026-12-01",
+      minAgeHours: 24,
     });
   });
 });

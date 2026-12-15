@@ -31,12 +31,14 @@ export function EmailFilingSettings({ hideMasterSwitch = false }: { hideMasterSw
   const [busy, setBusy] = useState(false);
   const [confidence, setConfidence] = useState("");
   const [minAgeHours, setMinAgeHours] = useState("");
+  const [onlyFromDate, setOnlyFromDate] = useState("");
   const [sender, setSender] = useState("");
 
   useEffect(() => {
     if (profile.data) {
       setConfidence(String(profile.data.settings.confidence));
       setMinAgeHours(String(profile.data.settings.minAgeHours));
+      setOnlyFromDate(profile.data.settings.onlyFromDate ?? "");
     }
   }, [profile.data]);
 
@@ -61,6 +63,7 @@ export function EmailFilingSettings({ hideMasterSwitch = false }: { hideMasterSw
       queryClient.setQueryData(options.queryKey, next);
       setConfidence(String(next.settings.confidence));
       setMinAgeHours(String(next.settings.minAgeHours));
+      setOnlyFromDate(next.settings.onlyFromDate ?? "");
     } catch (err) {
       toast.error(errorText(err, t`Could not save your filing settings`));
     } finally {
@@ -98,6 +101,20 @@ export function EmailFilingSettings({ hideMasterSwitch = false }: { hideMasterSw
     }
     void update({ minAgeHours: Math.min(Math.max(value, 0), 720) });
   }
+
+  function saveOnlyFromDate(raw: string) {
+    const trimmed = raw.trim();
+    const nextValue = trimmed === "" ? null : trimmed;
+    if (nextValue !== null && !/^\d{4}-\d{2}-\d{2}$/.test(nextValue)) {
+      setOnlyFromDate(settings.onlyFromDate ?? "");
+      return;
+    }
+    if (nextValue === settings.onlyFromDate) return;
+    setOnlyFromDate(nextValue ?? "");
+    void update({ onlyFromDate: nextValue });
+  }
+
+  const todayIso = () => new Date().toISOString().slice(0, 10);
 
   function addSender() {
     const value = sender.trim().toLowerCase();
@@ -173,6 +190,42 @@ export function EmailFilingSettings({ hideMasterSwitch = false }: { hideMasterSw
               <span className="text-[13px] text-muted-foreground">
                 <Trans>hours</Trans>
               </span>
+            </div>
+          }
+        />
+        <SettingsRow
+          label={
+            <div>
+              <p>
+                <Trans>Only file emails from</Trans>
+              </p>
+              <p className="text-[12.5px] text-muted-foreground">
+                <Trans>
+                  Emails before this date stay untouched. Defaults to the day you switch filing on,
+                  so older inbox mail is never swept up.
+                </Trans>
+              </p>
+            </div>
+          }
+          control={
+            <div className="flex items-center gap-1.5">
+              <Input
+                aria-label={t`Only file emails from`}
+                type="date"
+                className="w-40"
+                value={onlyFromDate}
+                disabled={busy}
+                onChange={(event) => saveOnlyFromDate(event.target.value)}
+              />
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                disabled={busy}
+                onClick={() => saveOnlyFromDate(todayIso())}
+              >
+                <Trans>Today</Trans>
+              </Button>
             </div>
           }
         />

@@ -7056,6 +7056,10 @@ msgstr ""
 msgid "Emails at or above this start ticked. Your company's lowest is {0}%."
 msgstr ""
 
+#: src/components/EmailFilingSettings.tsx
+msgid "Emails before this date stay untouched. Defaults to the day you switch filing on, so older inbox mail is never swept up."
+msgstr ""
+
 #: src/components/AskCard.tsx
 msgid "Emails the project's director and manager, as for a comment added in Evolve"
 msgstr ""
@@ -11795,6 +11799,10 @@ msgid "Only enter a code {codeHost} sent you."
 msgstr ""
 
 #: src/components/EmailFilingSettings.tsx
+msgid "Only file emails from"
+msgstr ""
+
+#: src/components/EmailFilingSettings.tsx
 msgid "Only file emails older than"
 msgstr ""
 
@@ -12944,6 +12952,14 @@ msgstr ""
 
 #: src/components/integrations/outlook-filing-section.tsx
 msgid "Proposes folders for read, unflagged mail — moves only on approval."
+msgstr ""
+
+#: src/components/integrations/outlook-filing-section.tsx
+msgid "Proposes folders for read, unflagged mail from {onlyFromDate} onward — moves only on approval."
+msgstr ""
+
+#: src/components/integrations/outlook-filing-section.tsx
+msgid "Proposes folders for read, unflagged mail from {onlyFromDate} onward, older than {minAgeHours} hours."
 msgstr ""
 
 #: src/components/integrations/outlook-filing-section.tsx
@@ -16977,6 +16993,7 @@ msgstr ""
 msgid "To:"
 msgstr "至:"
 
+#: src/components/EmailFilingSettings.tsx
 #: src/components/office/planner/PlannerToolbar.tsx
 #: src/pages/Artifacts.tsx
 #: src/pages/shell/chat-context.tsx

@@ -7065,6 +7065,10 @@ msgstr "Emails at or above this start ticked on the card. Less certain ones wait
 msgid "Emails at or above this start ticked. Your company's lowest is {0}%."
 msgstr "Emails at or above this start ticked. Your company's lowest is {0}%."
 
+#: src/components/EmailFilingSettings.tsx
+msgid "Emails before this date stay untouched. Defaults to the day you switch filing on, so older inbox mail is never swept up."
+msgstr "Emails before this date stay untouched. Defaults to the day you switch filing on, so older inbox mail is never swept up."
+
 #: src/components/AskCard.tsx
 msgid "Emails the project's director and manager, as for a comment added in Evolve"
 msgstr "Emails the project's director and manager, as for a comment added in Evolve"
@@ -11813,6 +11817,10 @@ msgid "Only enter a code {codeHost} sent you."
 msgstr "Only enter a code {codeHost} sent you."
 
 #: src/components/EmailFilingSettings.tsx
+msgid "Only file emails from"
+msgstr "Only file emails from"
+
+#: src/components/EmailFilingSettings.tsx
 msgid "Only file emails older than"
 msgstr "Only file emails older than"
 
@@ -12963,6 +12971,14 @@ msgstr "Projects, deadlines, comments, Learning Centre clinics, site check-in an
 #: src/components/integrations/outlook-filing-section.tsx
 msgid "Proposes folders for read, unflagged mail — moves only on approval."
 msgstr "Proposes folders for read, unflagged mail — moves only on approval."
+
+#: src/components/integrations/outlook-filing-section.tsx
+msgid "Proposes folders for read, unflagged mail from {onlyFromDate} onward — moves only on approval."
+msgstr "Proposes folders for read, unflagged mail from {onlyFromDate} onward — moves only on approval."
+
+#: src/components/integrations/outlook-filing-section.tsx
+msgid "Proposes folders for read, unflagged mail from {onlyFromDate} onward, older than {minAgeHours} hours."
+msgstr "Proposes folders for read, unflagged mail from {onlyFromDate} onward, older than {minAgeHours} hours."
 
 #: src/components/integrations/outlook-filing-section.tsx
 msgid "Proposes folders for read, unflagged mail older than {minAgeHours} hours — moves only on approval."
@@ -16998,6 +17014,7 @@ msgstr "To-do List Studio"
 msgid "To:"
 msgstr "To:"
 
+#: src/components/EmailFilingSettings.tsx
 #: src/components/office/planner/PlannerToolbar.tsx
 #: src/pages/Artifacts.tsx
 #: src/pages/shell/chat-context.tsx

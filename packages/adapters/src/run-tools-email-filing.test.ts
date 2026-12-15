@@ -25,7 +25,7 @@ function context(options: {
           findFirst: async () =>
             options.enabled === false
               ? { id: "p1", version: 1, content: { settings: { enabled: false } } }
-              : null,
+              : { id: "p1", version: 1, content: { settings: { enabled: true } } },
         },
         emailFilingBatch: {
           create: async () => {
@@ -94,12 +94,15 @@ describe("Outlook filing tools", () => {
     },
   );
 
-  it("respects the person's own off switch and a missing Outlook token", async () => {
+  it("defaults to off until the person enables filing, and respects a missing Outlook token", async () => {
     allow();
     const off = context({ offered: true, outlook: true, enabled: false });
     await expect(
       emailFilingTools[FILING_CANDIDATES_TOOL]!(off.ctx, off.call(FILING_CANDIDATES_TOOL)),
-    ).resolves.toEqual({ error: "The person turned email filing off in Settings → Email." });
+    ).resolves.toEqual({
+      error:
+        "Email filing is turned off for this person. They can enable it in Tools & Skills or Settings → Email.",
+    });
     const noReader = context({ offered: true, outlook: true, reader: false });
     await expect(
       emailFilingTools[PROPOSE_FILING_TOOL]!(noReader.ctx, noReader.call(PROPOSE_FILING_TOOL)),
@@ -155,7 +158,13 @@ describe("Outlook filing tools", () => {
         prisma: {
           user: { findUnique: async () => null },
           deploymentSettings: { findUnique: async () => null },
-          emailFilingProfile: { findFirst: async () => null },
+          emailFilingProfile: {
+            findFirst: async () => ({
+              id: "p1",
+              version: 1,
+              content: { settings: { enabled: true } },
+            }),
+          },
           emailFilingBatch: {
             findMany: async () => [],
             create: async () => {
@@ -258,7 +267,13 @@ describe("Outlook filing tools", () => {
         prisma: {
           user: { findUnique: async () => null },
           deploymentSettings: { findUnique: async () => null },
-          emailFilingProfile: { findFirst: async () => null },
+          emailFilingProfile: {
+            findFirst: async () => ({
+              id: "p1",
+              version: 1,
+              content: { settings: { enabled: true } },
+            }),
+          },
           emailFilingBatch: {
             findMany: async () => [],
             create: async () => {
@@ -306,9 +321,101 @@ describe("Outlook filing tools", () => {
     });
   });
 
+  it("ignores emails received before onlyFromDate in both candidates and propose", async () => {
+    allow();
+    const now = Date.now();
+    const cutoffDate = new Date(now - 2 * 86_400_000).toISOString().slice(0, 10);
+    const afterCutoff = new Date(now - 24 * 3_600_000).toISOString();
+    const beforeCutoff = new Date(now - 5 * 86_400_000).toISOString();
+    const messages = [
+      {
+        id: "after-1",
+        subject: "After start date",
+        isRead: true,
+        receivedDateTime: afterCutoff,
+        parentFolderId: "inbox-id",
+        from: { emailAddress: { address: "ada@example.com" } },
+      },
+      {
+        id: "before-1",
+        subject: "Old backlog email",
+        isRead: true,
+        receivedDateTime: beforeCutoff,
+        parentFolderId: "inbox-id",
+        from: { emailAddress: { address: "ada@example.com" } },
+      },
+    ];
+    const byId = new Map(messages.map((message) => [message.id, message]));
+    const calls: string[] = [];
+    const graph = {
+      json: async (path: string) => {
+        calls.push(path);
+        if (path.startsWith("/me/mailFolders?")) return { value: [] };
+        if (path.includes("/me/mailFolders/") && path.includes("?$select=id")) {
+          const name = path.split("/")[3]?.split("?")[0];
+          return { id: name === "inbox" ? "inbox-id" : `${name}-id` };
+        }
+        if (path.includes("/mailFolders/inbox/messages")) return { value: messages };
+        if (path.startsWith("/me/messages/")) {
+          const id = decodeURIComponent(path.split("/")[3]?.split("?")[0] ?? "");
+          return byId.get(id) ?? null;
+        }
+        return { value: [] };
+      },
+    };
+    const ctx = {
+      deps: {
+        prisma: {
+          user: { findUnique: async () => null },
+          deploymentSettings: { findUnique: async () => null },
+          emailFilingProfile: {
+            findFirst: async () => ({
+              id: "p1",
+              version: 1,
+              content: { settings: { enabled: true, minAgeHours: 12, onlyFromDate: cutoffDate } },
+            }),
+          },
+          emailFilingBatch: {
+            findMany: async () => [],
+            create: async () => {
+              throw new Error("must not create batch for mail before onlyFromDate");
+            },
+          },
+        },
+        connectors: { managed: () => ({ outlookReader: async () => graph }) },
+      },
+      run: { id: "r1", spaceId: "s1", userId: "u1", trigger: "routine" },
+      bot: { id: "b1", userId: "u1" },
+      thread: { id: "t1", userId: "u1", botId: "b1", groupId: null, externalConversationId: null },
+      tools: { offered: [{ name: FILING_CANDIDATES_TOOL }, { name: PROPOSE_FILING_TOOL }] },
+      state: {},
+      context: { connectedConnections: [{ connectorId: "microsoft", externalId: "outlook" }] },
+    } as never;
+
+    const listed = (await emailFilingTools[FILING_CANDIDATES_TOOL]!(ctx, {
+      name: FILING_CANDIDATES_TOOL,
+      args: {},
+      finish: (result: unknown) => result,
+    } as never)) as { only_from_date: string | null; candidates: Array<{ message_id: string }> };
+    expect(listed.only_from_date).toBe(cutoffDate);
+    expect(calls.some((path) => path.includes(`${cutoffDate}T00%3A00%3A00.000Z`))).toBe(true);
+    expect(listed.candidates.map((candidate) => candidate.message_id)).toEqual(["after-1"]);
+
+    const proposed = await emailFilingTools[PROPOSE_FILING_TOOL]!(ctx, {
+      name: PROPOSE_FILING_TOOL,
+      args: { items: [{ message_id: "before-1", confidence: 95, reason: "Old backlog" }] },
+      finish: (result: unknown) => result,
+    } as never);
+    expect(proposed).toMatchObject({
+      error: "None of these emails can be filed.",
+      dropped: [{ message_id: "before-1", why: `before ${cutoffDate}` }],
+    });
+  });
+
   it("remembers an instruction for the next filing", async () => {
     allow();
-    let content: { memories?: unknown[]; rules?: unknown[] } | null = null;
+    let content: { settings?: Record<string, unknown>; memories?: unknown[]; rules?: unknown[] } | null =
+      { settings: { enabled: true } };
     const ctx = {
       deps: {
         prisma: {

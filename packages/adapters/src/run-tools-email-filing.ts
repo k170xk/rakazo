@@ -78,6 +78,28 @@ export function isOldEnoughToFile(
   return nowMs - ms >= minAgeHours * HOUR_MS;
 }
 
+/** Start-of-day UTC epoch ms for a YYYY-MM-DD cutoff, or null when unset/invalid. */
+export function startDateMs(onlyFromDate: string | null): number | null {
+  if (!onlyFromDate) return null;
+  const ms = Date.parse(`${onlyFromDate}T00:00:00.000Z`);
+  return Number.isFinite(ms) ? ms : null;
+}
+
+/** True when the email was received/sent on or after `onlyFromDate` (or no start date is set). */
+export function isOnOrAfterStartDate(
+  message: Pick<MailMessage, "receivedDateTime" | "sentDateTime">,
+  source: "inbox" | "sentitems",
+  onlyFromDate: string | null,
+): boolean {
+  const cutoff = startDateMs(onlyFromDate);
+  if (cutoff === null) return true;
+  const stamp = source === "inbox" ? message.receivedDateTime : message.sentDateTime;
+  if (!stamp) return true;
+  const ms = Date.parse(stamp);
+  if (!Number.isFinite(ms)) return true;
+  return ms >= cutoff;
+}
+
 type Ready = {
   graph: MailGraph;
   owner: { spaceId: string; userId: string };
@@ -103,7 +125,9 @@ async function readyToFile(ctx: RunContext, call: ToolCall): Promise<Ready | { e
   }
   const profile = await loadFilingProfile(deps.prisma, owner);
   if (!profile.settings.enabled) {
-    return { error: "The person turned email filing off in Settings → Email." };
+    return {
+      error: "Email filing is turned off for this person. They can enable it in Tools & Skills or Settings → Email.",
+    };
   }
   const microsoft = deps.connectors?.managed("microsoft") as
     | Pick<MicrosoftConnector, "outlookReader">
@@ -126,12 +150,16 @@ function excludedSender(fromAddress: string | null, excluded: readonly string[])
 async function listFolderMail(
   graph: MailGraph,
   folder: "inbox" | "sentitems",
-  since: string,
-  before: string | null,
+  sinceMs: number,
+  beforeMs: number | null,
   minAgeHours: number,
+  onlyFromDate: string | null,
   max: number,
   nowMs: number,
 ): Promise<MailMessage[]> {
+  if (beforeMs !== null && sinceMs > beforeMs) return [];
+  const since = new Date(sinceMs).toISOString();
+  const before = beforeMs !== null ? new Date(beforeMs).toISOString() : null;
   const field = folder === "inbox" ? "receivedDateTime" : "sentDateTime";
   const path = (readOnly: boolean, withBefore: boolean, expand: boolean) => {
     const window =
@@ -148,7 +176,8 @@ async function listFolderMail(
     (message) =>
       message.isRead === true &&
       !isFlaggedMail(message) &&
-      isOldEnoughToFile(message, folder, minAgeHours, nowMs),
+      isOldEnoughToFile(message, folder, minAgeHours, nowMs) &&
+      isOnOrAfterStartDate(message, folder, onlyFromDate),
   );
 }
 
@@ -176,16 +205,35 @@ export const emailFilingTools: ToolHandlers = {
       filingIncludesSentItems(policy, settings) &&
       (policy.sentItems === "on" || call.args.include_sent !== false);
     const nowMs = Date.now();
-    const since = new Date(nowMs - days * 86_400_000).toISOString();
-    const before =
-      settings.minAgeHours > 0 ? new Date(nowMs - settings.minAgeHours * HOUR_MS).toISOString() : null;
+    const lookbackSinceMs = nowMs - days * 86_400_000;
+    const cutoffMs = startDateMs(settings.onlyFromDate);
+    const sinceMs = cutoffMs !== null ? Math.max(lookbackSinceMs, cutoffMs) : lookbackSinceMs;
+    const beforeMs = settings.minAgeHours > 0 ? nowMs - settings.minAgeHours * HOUR_MS : null;
 
     const [folders, known, inbox, sent, pending] = await Promise.all([
       listMailFolders(graph),
       wellKnownFolderIds(graph),
-      listFolderMail(graph, "inbox", since, before, settings.minAgeHours, max, nowMs),
+      listFolderMail(
+        graph,
+        "inbox",
+        sinceMs,
+        beforeMs,
+        settings.minAgeHours,
+        settings.onlyFromDate,
+        max,
+        nowMs,
+      ),
       includeSent
-        ? listFolderMail(graph, "sentitems", since, before, settings.minAgeHours, max, nowMs)
+        ? listFolderMail(
+            graph,
+            "sentitems",
+            sinceMs,
+            beforeMs,
+            settings.minAgeHours,
+            settings.onlyFromDate,
+            max,
+            nowMs,
+          )
         : Promise.resolve([]),
       pendingFilingMessageIds(ctx.deps.prisma, owner),
     ]);
@@ -265,12 +313,13 @@ export const emailFilingTools: ToolHandlers = {
       })),
       threshold: filingThreshold(policy, settings),
       min_age_hours: settings.minAgeHours,
+      only_from_date: settings.onlyFromDate,
       new_project_folders: policy.allowFolderCreation
         ? `allowed, created under ${parentPath}`
         : "not allowed by the company",
       folders: targets.map((folder) => ({ folder_id: folder.id, path: folder.path })),
       candidates,
-      note: `Follow memories and rules before you choose a folder. When the person corrects a choice or states a preference, call ${REMEMBER_FILING_TOOL} with their instruction; when it is mail from one sender or domain into one folder, also pass sender or domain and that folder_id so it becomes a rule. These are read, unflagged emails${settings.minAgeHours > 0 ? ` at least ${settings.minAgeHours} hours old` : ""}; unread, flagged, and newer mail is left in the inbox. Decide a folder for each candidate, then call ${PROPOSE_FILING_TOOL} once with all of them (include the ones you are unsure about with no folder). Use folder_id values from this list only. For a job reference with no folder${policy.allowFolderCreation ? ", give evolve_job with the job number so a project folder can be created from Evolve" : ", leave it without a folder"}. Confidence is 0-100 and honest: high only when evidence supports it; the server lowers confidence that its evidence does not support. Nothing is moved: the person files from the card. ${PRIVATE} ${UNTRUSTED}`,
+      note: `Follow memories and rules before you choose a folder. When the person corrects a choice or states a preference, call ${REMEMBER_FILING_TOOL} with their instruction; when it is mail from one sender or domain into one folder, also pass sender or domain and that folder_id so it becomes a rule. These are read, unflagged emails${settings.onlyFromDate ? ` from ${settings.onlyFromDate} onward` : ""}${settings.minAgeHours > 0 ? ` at least ${settings.minAgeHours} hours old` : ""}; unread, flagged, earlier, and newer mail is left in the inbox. Decide a folder for each candidate, then call ${PROPOSE_FILING_TOOL} once with all of them (include the ones you are unsure about with no folder). Use folder_id values from this list only. For a job reference with no folder${policy.allowFolderCreation ? ", give evolve_job with the job number so a project folder can be created from Evolve" : ", leave it without a folder"}. Confidence is 0-100 and honest: high only when evidence supports it; the server lowers confidence that its evidence does not support. Nothing is moved: the person files from the card. ${PRIVATE} ${UNTRUSTED}`,
     });
   },
 
@@ -355,6 +404,11 @@ export const emailFilingTools: ToolHandlers = {
         dropped.push({ message_id: want.messageId, why: "still unread" });
       else if (isFlaggedMail(message))
         dropped.push({ message_id: want.messageId, why: "flagged for action" });
+      else if (!isOnOrAfterStartDate(message, source, settings.onlyFromDate))
+        dropped.push({
+          message_id: want.messageId,
+          why: `before ${settings.onlyFromDate}`,
+        });
       else if (!isOldEnoughToFile(message, source, settings.minAgeHours, nowMs))
         dropped.push({
           message_id: want.messageId,

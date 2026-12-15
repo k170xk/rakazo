@@ -68,6 +68,12 @@ export const EmailFilingSenderSchema = z
   .max(254)
   .regex(/^([^\s@]+@[^\s@]+\.[^\s@]+|@[^\s@]+\.[^\s@]+)$/, "Use an address or @domain.");
 
+/** Calendar date in YYYY-MM-DD format for the email filing start cutoff. */
+export const EmailFilingDateSchema = z
+  .string()
+  .trim()
+  .regex(/^\d{4}-\d{2}-\d{2}$/, "Use a date like 2026-12-15.");
+
 /** Each person's own filing choices, kept in their settings. */
 export const EmailFilingSettingsSchema = z.object({
   /** Assistants may look through their mail and propose filing, in chat and in routines. */
@@ -76,6 +82,8 @@ export const EmailFilingSettingsSchema = z.object({
   confidence: z.number().int().min(50).max(100),
   /** Only suggest emails at least this many hours old (0 = no wait). */
   minAgeHours: z.number().int().min(0).max(720),
+  /** Only suggest emails received/sent on or after this YYYY-MM-DD date (defaults to enablement date). */
+  onlyFromDate: EmailFilingDateSchema.nullable(),
   /** The folder new project folders go in; null means Inbox › the company default. */
   parentFolderId: OutlookId.nullable(),
   parentFolderPath: z.string().max(400).nullable(),
@@ -87,9 +95,10 @@ export const EmailFilingSettingsSchema = z.object({
 export type EmailFilingSettings = z.infer<typeof EmailFilingSettingsSchema>;
 
 export const DEFAULT_EMAIL_FILING_SETTINGS: EmailFilingSettings = {
-  enabled: true,
+  enabled: false,
   confidence: 90,
   minAgeHours: 12,
+  onlyFromDate: null,
   parentFolderId: null,
   parentFolderPath: null,
   includeSentItems: false,

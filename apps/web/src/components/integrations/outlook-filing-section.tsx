@@ -25,6 +25,7 @@ export function OutlookFilingSection() {
   const settings = profile.data?.settings;
   const enabled = settings?.enabled ?? false;
   const minAgeHours = settings?.minAgeHours ?? 12;
+  const onlyFromDate = settings?.onlyFromDate ?? null;
 
   async function toggleEnabled(nextEnabled: boolean) {
     setBusy(true);
@@ -71,7 +72,17 @@ export function OutlookFilingSection() {
                   <Trans>Outlook Email Filing</Trans>
                 </span>
                 <span className="block text-[13px] text-muted-foreground">
-                  {minAgeHours > 0 ? (
+                  {onlyFromDate && minAgeHours > 0 ? (
+                    <Trans>
+                      Proposes folders for read, unflagged mail from {onlyFromDate} onward, older
+                      than {minAgeHours} hours.
+                    </Trans>
+                  ) : onlyFromDate ? (
+                    <Trans>
+                      Proposes folders for read, unflagged mail from {onlyFromDate} onward — moves
+                      only on approval.
+                    </Trans>
+                  ) : minAgeHours > 0 ? (
                     <Trans>
                       Proposes folders for read, unflagged mail older than {minAgeHours} hours —
                       moves only on approval.

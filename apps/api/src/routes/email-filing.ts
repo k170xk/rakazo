@@ -717,10 +717,16 @@ export function emailFilingRoutes(ctx: RouterContext) {
           }
           await updateFilingProfile(deps.prisma, own(actor), (current) => {
             const settings: EmailFilingSettings = { ...current.settings };
+            const turningOn = input.enabled === true && !current.settings.enabled;
             if (input.enabled !== undefined) settings.enabled = input.enabled;
             if (input.confidence !== undefined) settings.confidence = input.confidence;
             settings.confidence = Math.max(settings.confidence, policy.minConfidence);
             if (input.minAgeHours !== undefined) settings.minAgeHours = input.minAgeHours;
+            if (input.onlyFromDate !== undefined) {
+              settings.onlyFromDate = input.onlyFromDate;
+            } else if (turningOn && !settings.onlyFromDate) {
+              settings.onlyFromDate = new Date().toISOString().slice(0, 10);
+            }
             if (input.includeSentItems !== undefined) {
               settings.includeSentItems = input.includeSentItems;
             }
