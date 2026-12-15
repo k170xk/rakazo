@@ -8658,10 +8658,6 @@ msgstr ""
 msgid "In this agent"
 msgstr ""
 
-#: src/pages/NotificationsSettingsPanel.tsx
-msgid "In-app notifications"
-msgstr ""
-
 #: src/pages/BillingSettingsPanel.tsx
 msgid "Inactive"
 msgstr "未啟用"
@@ -11519,8 +11515,8 @@ msgstr ""
 msgid "Nothing sent yet."
 msgstr ""
 
+#: src/pages/NotificationsSettingsPanel.tsx
 #: src/pages/settings-nav.ts
-#: src/pages/shell/bot-panel.tsx
 msgid "Notifications"
 msgstr "通知"
 
@@ -15399,6 +15395,10 @@ msgstr "空間"
 msgid "Space default"
 msgstr "空間預設"
 
+#: src/pages/shell/space-switcher.tsx
+msgid "Spaces"
+msgstr ""
+
 #: src/pages/shell/message-view.tsx
 msgid "Speak"
 msgstr "朗讀"
@@ -17842,6 +17842,7 @@ msgid "Wait a moment and test again."
 msgstr "請稍候並重新測試。"
 
 #: src/pages/AdminInfrastructure.tsx
+#: src/pages/shell/space-switcher.tsx
 msgid "Waiting"
 msgstr ""
 
@@ -18067,10 +18068,6 @@ msgstr ""
 #: src/pages/AdminCompanySkills.tsx
 msgid "When attached to a default agent as Required, every rule written here is enforced on every response."
 msgstr ""
-
-#: src/pages/shell/bot-panel.tsx
-msgid "When it finishes or needs input"
-msgstr "完成任務或需要輸入時"
 
 #: src/pages/AdminStaffLimits.tsx
 msgid "When someone reaches it, their chats and routines stop until next month or until you raise it. Staff see how much is left, not the amount. Leave this empty and nothing stops their spend."
