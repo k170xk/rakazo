@@ -1562,7 +1562,7 @@ export const builtinAgentTools: ConnectorTool[] = [
   {
     name: "outlook_filing_candidates",
     description:
-      "Start here to help the person file their Outlook email into their own folders; it suits routines. In one call it lists emails they have already read, left unflagged, received on or after their chosen start date, and that are older than their chosen minimum age in hours, still in their Inbox (and Sent Items when they allow it) from recent days, plus the memories and rules the person has taught filing. Unread mail, flagged mail, mail before their start date, and mail newer than their minimum age are left alone and must not be filed. It also lists their mail folders and the evidence for each email: job numbers that match a folder name, rules they taught, earlier mail of the same conversation already filed, and folder words in the subject, plus job numbers with no folder yet. Read-only: nothing is moved. Then call outlook_propose_filing. When the person corrects you, call outlook_filing_remember first.",
+      "Start here to help the person file their Outlook email into their own folders; it suits routines. In one call it lists emails they have already read, left unflagged, received on or after their chosen start date, and that are older than their chosen minimum age in hours, still in their Inbox (and Sent Items when they allow it) from recent days, plus the memories and rules the person has taught filing. Unread mail, flagged mail, mail before their start date, and mail newer than their minimum age are left alone and must not be filed. It also lists their relevant mail folder paths and the evidence for each email: job numbers that match a folder name, rules they taught, earlier mail of the same conversation already filed, and folder words in the subject, plus job numbers with no folder yet. Read-only: nothing is moved. Then call outlook_propose_filing. When the person corrects you, call outlook_filing_remember first.",
     inputSchema: {
       type: "object",
       properties: {
@@ -1578,13 +1578,21 @@ export const builtinAgentTools: ConnectorTool[] = [
           type: "boolean",
           description: "Also look at Sent Items when the person allows it; true by default.",
         },
+        query: {
+          type: "string",
+          description: "Optional word filter to narrow candidate emails by subject, sender or preview.",
+        },
+        folder_query: {
+          type: "string",
+          description: "Optional word filter to search all mail folders when looking for a specific folder path.",
+        },
       },
     },
   },
   {
     name: "outlook_propose_filing",
     description:
-      "Show the person a filing card: each read, unflagged email with the folder you propose and your confidence. Use message_id and folder_id values from outlook_filing_candidates. Follow the memories and rules that call returned. Unread mail, flagged mail, mail before the person's start date, and mail newer than their minimum age setting are refused. For an email about an Evolve project that has no folder yet, give evolve_job (the job number) instead of folder_id; the server looks the project up in Evolve and proposes a new folder named from it, never from your text. Include emails you are unsure about with no folder_id so they stay on the card for the person. Confidence is 0-100; the server lowers it where its own evidence does not support it. Nothing is moved or created: only the person's press of File on the card does that.",
+      "Show the person a filing card: each read, unflagged email with the folder you propose and your confidence. Use message_id and folder (exact folder path from outlook_filing_candidates, or folder_id) values from outlook_filing_candidates. Follow the memories and rules that call returned. Unread mail, flagged mail, mail before the person's start date, and mail newer than their minimum age setting are refused. For an email about an Evolve project that has no folder yet, give evolve_job (the job number) instead of folder/folder_id; the server looks the project up in Evolve and proposes a new folder named from it, never from your text. Include emails you are unsure about with no folder so they stay on the card for the person. Confidence is 0-100; the server lowers it where its own evidence does not support it. Nothing is moved or created: only the person's press of File on the card does that.",
     inputSchema: {
       type: "object",
       properties: {
@@ -1595,9 +1603,13 @@ export const builtinAgentTools: ConnectorTool[] = [
             type: "object",
             properties: {
               message_id: { type: "string" },
+              folder: {
+                type: "string",
+                description: "Exact folder path from outlook_filing_candidates.",
+              },
               folder_id: {
                 type: "string",
-                description: "folder_id from outlook_filing_candidates",
+                description: "Exact folder path or folder_id from outlook_filing_candidates.",
               },
               evolve_job: {
                 type: "string",
@@ -1616,14 +1628,18 @@ export const builtinAgentTools: ConnectorTool[] = [
   {
     name: "outlook_filing_remember",
     description:
-      "Remember a filing preference the person just stated or a correction they made, so the next filing follows it. Pass text as one short instruction in their words. When the preference is mail from one sender or one domain into one of their folders, also pass sender or domain and folder_id from outlook_filing_candidates; that becomes a rule filing can apply on its own. Pass forget_id to remove an instruction or rule they no longer want. Nothing is moved.",
+      "Remember a filing preference the person just stated or a correction they made, so the next filing follows it. Pass text as one short instruction in their words. When the preference is mail from one sender or one domain into one of their folders, also pass sender or domain and folder (or folder_id) from outlook_filing_candidates; that becomes a rule filing can apply on its own. Pass forget_id to remove an instruction or rule they no longer want. Nothing is moved.",
     inputSchema: {
       type: "object",
       properties: {
         text: { type: "string", description: "The instruction, in the person's words." },
         sender: { type: "string", description: "Email address, when the rule is for one sender." },
         domain: { type: "string", description: "A domain such as @example.com." },
-        folder_id: { type: "string", description: "folder_id from outlook_filing_candidates." },
+        folder: { type: "string", description: "Exact folder path from outlook_filing_candidates." },
+        folder_id: {
+          type: "string",
+          description: "Exact folder path or folder_id from outlook_filing_candidates.",
+        },
         forget_id: { type: "string", description: "Id of an instruction or rule to remove." },
       },
     },

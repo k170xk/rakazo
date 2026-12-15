@@ -2,11 +2,13 @@ import { DEFAULT_COMPANY_FEATURES } from "@rakazo/contracts";
 import { toolResultTaintsRun } from "@rakazo/core";
 import { afterEach, describe, expect, it } from "vitest";
 import { setCompanyPolicy } from "./company-policy.js";
+import { TOOL_RESULT_TEXT_LIMIT } from "./pi-runtime-limits.js";
 import {
   emailFilingTools,
   FILING_CANDIDATES_TOOL,
   PROPOSE_FILING_TOOL,
   REMEMBER_FILING_TOOL,
+  resolveTargetFolder,
 } from "./run-tools-email-filing.js";
 
 function context(options: {
@@ -456,5 +458,220 @@ describe("Outlook filing tools", () => {
     });
     // Assigned inside the mocked prisma calls, which TypeScript's narrowing cannot see.
     expect((content as { memories?: unknown[] } | null)?.memories).toHaveLength(1);
+  });
+
+  it("keeps outlook_filing_candidates under the 12,000-char tool limit even with 350 folders and 30 emails", async () => {
+    allow();
+    const graphId = (tag: string) => `AAMkAGI2TG93AAA${tag.padEnd(137, "X")}`;
+    const inboxId = graphId("INBOX");
+    const projectsId = graphId("PROJECTS");
+    const riversideId = graphId("F_RIVERSIDE");
+    const galwayId = graphId("F_GALWAY");
+    const oldEnough = new Date(Date.now() - 24 * 3_600_000).toISOString();
+
+    const childFolders = [
+      { id: riversideId, displayName: "4821 - Riverside School", parentFolderId: projectsId, childFolderCount: 0 },
+      { id: galwayId, displayName: "9102 - Galway Pier", parentFolderId: projectsId, childFolderCount: 0 },
+      ...Array.from({ length: 348 }, (_, index) => ({
+        id: graphId(`F_${String(index).padStart(4, "0")}`),
+        displayName: `${2000 + index} - Archive Engineering Project ${index}`,
+        parentFolderId: projectsId,
+        childFolderCount: 0,
+      })),
+    ];
+
+    const messages = [
+      {
+        id: graphId("MSG_RIVERSIDE"),
+        subject: "4821 Riverside drainage drawings rev B",
+        isRead: true,
+        receivedDateTime: oldEnough,
+        flag: { flagStatus: "notFlagged" },
+        parentFolderId: inboxId,
+        bodyPreview: "Please review the attached drainage layout for job 4821 Riverside School.",
+        from: { emailAddress: { address: "anne@example.com", name: "Anne Byrne" } },
+      },
+      ...Array.from({ length: 29 }, (_, index) => ({
+        id: graphId(`MSG_${String(index).padStart(4, "0")}`),
+        subject: `Weekly coordination update #${index + 1} for structural design package`,
+        isRead: true,
+        receivedDateTime: oldEnough,
+        flag: { flagStatus: "notFlagged" },
+        parentFolderId: inboxId,
+        bodyPreview:
+          "Following up on yesterday's meeting notes, updated calculation sheets, and programme milestones for review.",
+        from: { emailAddress: { address: `engineer${index}@example.com`, name: `Engineer ${index}` } },
+      })),
+    ];
+
+    const graph = {
+      json: async (path: string) => {
+        if (path.startsWith("/me/mailFolders?")) {
+          return {
+            value: [{ id: inboxId, displayName: "Inbox", childFolderCount: 1 }],
+          };
+        }
+        if (path.includes(`/mailFolders/${encodeURIComponent(projectsId)}/childFolders`)) {
+          return { value: childFolders };
+        }
+        if (path.includes(`/mailFolders/${encodeURIComponent(inboxId)}/childFolders`)) {
+          return {
+            value: [
+              { id: projectsId, displayName: "Projects", parentFolderId: inboxId, childFolderCount: 350 },
+            ],
+          };
+        }
+        if (path.includes("/me/mailFolders/") && path.includes("?$select=id")) {
+          const name = path.split("/")[3]?.split("?")[0];
+          return { id: name === "inbox" ? inboxId : graphId(`WK_${name}`) };
+        }
+        if (path.includes("/mailFolders/inbox/messages")) return { value: messages };
+        return { value: [] };
+      },
+    };
+
+    const ctx = {
+      deps: {
+        prisma: {
+          user: { findUnique: async () => null },
+          deploymentSettings: { findUnique: async () => null },
+          emailFilingProfile: {
+            findFirst: async () => ({
+              id: "p1",
+              version: 1,
+              content: { settings: { enabled: true, minAgeHours: 12 } },
+            }),
+          },
+          emailFilingBatch: { findMany: async () => [] },
+        },
+        connectors: { managed: () => ({ outlookReader: async () => graph }) },
+      },
+      run: { id: "r1", spaceId: "s1", userId: "u1", trigger: "user" },
+      bot: { id: "b1", userId: "u1" },
+      thread: { id: "t1", userId: "u1", botId: "b1", groupId: null, externalConversationId: null },
+      tools: { offered: [{ name: FILING_CANDIDATES_TOOL }, { name: PROPOSE_FILING_TOOL }] },
+      state: {},
+      context: { connectedConnections: [{ connectorId: "microsoft", externalId: "outlook" }] },
+    } as never;
+
+    const listed = (await emailFilingTools[FILING_CANDIDATES_TOOL]!(ctx, {
+      name: FILING_CANDIDATES_TOOL,
+      args: {},
+      finish: (result: unknown) => result,
+    } as never)) as {
+      candidates: Array<{ message_id: string; evidence?: Array<{ folder: string }> }>;
+      more_candidates?: number;
+      folders: string[];
+      folders_total: number;
+      folders_omitted?: number;
+    };
+
+    const serialized = JSON.stringify(listed);
+    expect(serialized.length).toBeLessThanOrEqual(TOOL_RESULT_TEXT_LIMIT);
+    expect(listed.candidates.length).toBeGreaterThanOrEqual(10);
+    expect(listed.candidates[0]?.message_id).toBe(graphId("MSG_RIVERSIDE"));
+    expect(listed.candidates[0]?.evidence?.[0]?.folder).toBe(
+      "Inbox › Projects › 4821 - Riverside School",
+    );
+    expect(listed.folders).toContain("Inbox › Projects › 4821 - Riverside School");
+    expect(listed.folders_total).toBe(351);
+    expect(listed.folders_omitted).toBeGreaterThan(0);
+
+    const searchedFolder = (await emailFilingTools[FILING_CANDIDATES_TOOL]!(ctx, {
+      name: FILING_CANDIDATES_TOOL,
+      args: { folder_query: "Galway", query: "Riverside" },
+      finish: (result: unknown) => result,
+    } as never)) as { candidates: Array<{ message_id: string }>; folders: string[] };
+    expect(JSON.stringify(searchedFolder).length).toBeLessThanOrEqual(TOOL_RESULT_TEXT_LIMIT);
+    expect(searchedFolder.candidates).toHaveLength(1);
+    expect(searchedFolder.folders).toContain("Inbox › Projects › 9102 - Galway Pier");
+  });
+
+  it("resolves target folders by Graph id or folder path and remembers rules by folder path", async () => {
+    allow();
+    const targets = [
+      { id: "AAMk-hr-id", name: "HR", path: "Inbox › HR", parentId: "inbox-id", depth: 1, job: null },
+      {
+        id: "AAMk-proj-id",
+        name: "4821 - Riverside School",
+        path: "Inbox › Projects › 4821 - Riverside School",
+        parentId: "projects-id",
+        depth: 2,
+        job: null,
+      },
+    ];
+    expect(resolveTargetFolder(targets, "AAMk-hr-id")?.id).toBe("AAMk-hr-id");
+    expect(resolveTargetFolder(targets, "Inbox › HR")?.id).toBe("AAMk-hr-id");
+    expect(resolveTargetFolder(targets, "inbox / projects / 4821 - riverside school")?.id).toBe(
+      "AAMk-proj-id",
+    );
+
+    let savedContent: {
+      settings?: Record<string, unknown>;
+      memories?: unknown[];
+      rules?: Array<{ folderId: string; folderPath: string }>;
+    } | null = { settings: { enabled: true } };
+    const graph = {
+      json: async (path: string) => {
+        if (path.startsWith("/me/mailFolders?")) {
+          return {
+            value: [{ id: "inbox-id", displayName: "Inbox", childFolderCount: 1 }],
+          };
+        }
+        if (path.includes("/mailFolders/inbox-id/childFolders")) {
+          return {
+            value: [
+              { id: "AAMk-hr-id", displayName: "HR", parentFolderId: "inbox-id", childFolderCount: 0 },
+            ],
+          };
+        }
+        if (path.includes("/me/mailFolders/") && path.includes("?$select=id")) {
+          const name = path.split("/")[3]?.split("?")[0];
+          return { id: name === "inbox" ? "inbox-id" : `${name}-id` };
+        }
+        return { value: [] };
+      },
+    };
+    const ctx = {
+      deps: {
+        prisma: {
+          user: { findUnique: async () => null },
+          deploymentSettings: { findUnique: async () => null },
+          emailFilingProfile: {
+            findFirst: async () => (savedContent ? { id: "p1", version: 1, content: savedContent } : null),
+            create: async ({ data }: { data: { content: typeof savedContent } }) => {
+              savedContent = data.content;
+              return { id: "p1" };
+            },
+            updateMany: async ({ data }: { data: { content: typeof savedContent } }) => {
+              savedContent = data.content;
+              return { count: 1 };
+            },
+          },
+          emailFilingBatch: { findMany: async () => [] },
+        },
+        connectors: { managed: () => ({ outlookReader: async () => graph }) },
+      },
+      run: { id: "r1", spaceId: "s1", userId: "u1", trigger: "user" },
+      bot: { id: "b1", userId: "u1" },
+      thread: { id: "t1", userId: "u1", botId: "b1", groupId: null, externalConversationId: null },
+      tools: { offered: [{ name: REMEMBER_FILING_TOOL }] },
+      state: {},
+      context: { connectedConnections: [{ connectorId: "microsoft", externalId: "outlook" }] },
+    } as never;
+
+    const remembered = await emailFilingTools[REMEMBER_FILING_TOOL]!(ctx, {
+      name: REMEMBER_FILING_TOOL,
+      args: { sender: "careers@example.com", folder: "Inbox › HR" },
+      finish: (result: unknown) => result,
+    } as never);
+    expect(remembered).toMatchObject({
+      ok: true,
+      rules: [{ label: "careers@example.com", folder: "Inbox › HR" }],
+    });
+    expect(savedContent?.rules?.[0]).toMatchObject({
+      folderId: "AAMk-hr-id",
+      folderPath: "Inbox › HR",
+    });
   });
 });
